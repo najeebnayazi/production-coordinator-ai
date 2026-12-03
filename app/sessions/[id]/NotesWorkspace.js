@@ -217,6 +217,9 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
 
   async function handleConfirmAll() {
     if (pendingItems.length === 0) return;
+    // Defensive guard: never bulk-save a note with no shot set — the
+    // button should already be disabled in that case.
+    if (pendingItems.some((item) => item.shotCode === null)) return;
 
     setConfirmError("");
     setConfirmingAll(true);
@@ -300,6 +303,13 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
     }))
     .filter((group) => group.notes.length > 0);
 
+  // An "unsure" pending note (no shot set at all) must be resolved or
+  // discarded before Confirm All can run — otherwise it slips through the
+  // one step meant to catch it.
+  const hasUnresolvedItems = pendingItems.some((item) => item.shotCode === null);
+  const bulkActionsLoading = confirmingAll || savingTempId !== null;
+  const showTopBulkActions = pendingItems.length > 4;
+
   return (
     <div className="flex flex-col flex-1 items-center gap-8 p-16">
       <div className="flex flex-col items-center gap-1 text-center">
@@ -311,16 +321,21 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
       </div>
 
       <div className="flex w-full max-w-2xl flex-col gap-3 rounded border border-black/10 p-4 dark:border-white/10">
-        <p className="font-semibold">Add notes</p>
+        <div>
+          <p className="font-semibold">Add notes</p>
+          <p className="text-sm text-black/60 dark:text-white/60">
+            Paste an email or spreadsheet rows below, or upload a file instead.
+          </p>
+        </div>
 
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 pb-3">
           <span className="text-sm font-medium">Source</span>
           <select
             value={source}
             onChange={(e) => setSource(e.target.value)}
             className="w-48 rounded border border-black/20 px-3 py-2 dark:border-white/20 dark:bg-black"
           >
-            <option value="">Choose a source</option>
+            <option value="">Who&apos;s giving the note?</option>
             {SOURCES.map((s) => (
               <option key={s} value={s}>
                 {s === "director" ? "Director" : "Client"}
@@ -328,27 +343,6 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
             ))}
           </select>
         </label>
-
-        <div className="flex flex-col gap-1">
-          <p className="text-sm">
-            Paste an email or spreadsheet rows below, or upload a file instead.
-          </p>
-          <textarea
-            value={notesText}
-            onChange={(e) => setNotesText(e.target.value)}
-            rows={8}
-            placeholder="Paste notes text here..."
-            className="rounded border border-black/20 px-3 py-2 font-mono text-sm dark:border-white/20 dark:bg-black"
-          />
-        </div>
-
-        <div className="flex items-center gap-3 py-1">
-          <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
-          <span className="text-xs font-semibold uppercase text-black/40 dark:text-white/40">
-            Or
-          </span>
-          <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
-        </div>
 
         <div className="flex items-center gap-3">
           <input ref={fileInputRef} type="file" accept=".xlsx,.csv" />
@@ -361,6 +355,22 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
           </button>
         </div>
         {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
+
+        <div className="flex items-center gap-3 py-1">
+          <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+          <span className="text-xs font-semibold uppercase text-black/40 dark:text-white/40">
+            Or
+          </span>
+          <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+        </div>
+
+        <textarea
+          value={notesText}
+          onChange={(e) => setNotesText(e.target.value)}
+          rows={8}
+          placeholder="Paste notes text here..."
+          className="rounded border border-black/20 px-3 py-2 font-mono text-sm dark:border-white/20 dark:bg-black"
+        />
 
         <button
           onClick={handleAnalyze}
@@ -383,13 +393,18 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
             </p>
           </div>
 
-          <BulkActions
-            onConfirmAll={handleConfirmAll}
-            onDiscardAll={handleDiscardAll}
-            confirmingAll={confirmingAll}
-            disabled={confirmingAll || savingTempId !== null}
-          />
-          {confirmError && <p className="text-sm text-red-600">{confirmError}</p>}
+          {showTopBulkActions && (
+            <>
+              <BulkActions
+                onConfirmAll={handleConfirmAll}
+                onDiscardAll={handleDiscardAll}
+                confirmingAll={confirmingAll}
+                loadingDisabled={bulkActionsLoading}
+                confirmBlocked={hasUnresolvedItems}
+              />
+              {confirmError && <p className="text-sm text-red-600">{confirmError}</p>}
+            </>
+          )}
 
           <div className="flex flex-col gap-2">
             {pendingItems.map((item) => (
@@ -483,7 +498,8 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
             onConfirmAll={handleConfirmAll}
             onDiscardAll={handleDiscardAll}
             confirmingAll={confirmingAll}
-            disabled={confirmingAll || savingTempId !== null}
+            loadingDisabled={bulkActionsLoading}
+            confirmBlocked={hasUnresolvedItems}
           />
           {confirmError && <p className="text-sm text-red-600">{confirmError}</p>}
         </div>
@@ -551,6 +567,14 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
         ))}
       </div>
 
+      <div className="flex w-full max-w-2xl items-center gap-3">
+        <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+        <span className="text-xs font-semibold uppercase text-black/40 dark:text-white/40">
+          Saved notes
+        </span>
+        <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+      </div>
+
       <div className="flex w-full max-w-2xl flex-col gap-3">
         <h2 className="text-lg font-semibold">General notes</h2>
 
@@ -600,23 +624,36 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
   );
 }
 
-function BulkActions({ onConfirmAll, onDiscardAll, confirmingAll, disabled }) {
+function BulkActions({
+  onConfirmAll,
+  onDiscardAll,
+  confirmingAll,
+  loadingDisabled,
+  confirmBlocked,
+}) {
   return (
-    <div className="flex gap-2">
-      <button
-        onClick={onConfirmAll}
-        disabled={disabled}
-        className="rounded bg-green-600 px-4 py-2 text-white disabled:opacity-50"
-      >
-        {confirmingAll ? "Saving all..." : "Confirm All Notes Are Correct"}
-      </button>
-      <button
-        onClick={onDiscardAll}
-        disabled={disabled}
-        className="rounded border border-red-400 px-4 py-2 text-red-600 disabled:opacity-50"
-      >
-        Discard All Notes
-      </button>
+    <div className="flex flex-col gap-1">
+      <div className="flex gap-2">
+        <button
+          onClick={onConfirmAll}
+          disabled={loadingDisabled || confirmBlocked}
+          className="rounded bg-green-600 px-4 py-2 text-white disabled:opacity-50"
+        >
+          {confirmingAll ? "Saving all..." : "Confirm All Notes Are Correct"}
+        </button>
+        <button
+          onClick={onDiscardAll}
+          disabled={loadingDisabled}
+          className="rounded border border-red-400 px-4 py-2 text-red-600 disabled:opacity-50"
+        >
+          Discard All Notes
+        </button>
+      </div>
+      {confirmBlocked && (
+        <p className="text-xs text-black/60 dark:text-white/60">
+          Give every unsure note a shot (or discard it) before confirming all.
+        </p>
+      )}
     </div>
   );
 }
