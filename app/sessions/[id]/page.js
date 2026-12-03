@@ -1,4 +1,10 @@
-import { isVercel, getReviewSessionById } from "@/lib/db";
+import {
+  isVercel,
+  getReviewSessionById,
+  getShotsForEpisode,
+  getNotesForSession,
+} from "@/lib/db";
+import NotesWorkspace from "./NotesWorkspace";
 
 // This route reads a specific session by id, so it can never be
 // statically prerendered — opt out of Cache Components' prerender attempt.
@@ -26,19 +32,10 @@ export default async function SessionPage({ params }) {
     );
   }
 
+  const shots = getShotsForEpisode(session.show_code, session.episode_code);
+  const notes = getNotesForSession(session.id);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center gap-4 p-16">
-      <h1 className="text-2xl font-semibold">Review Session #{session.id}</h1>
-      <div className="flex flex-col gap-1 text-center">
-        <p>Show: {session.show_code}</p>
-        <p>Episode: {session.episode_code}</p>
-        <p>Department: {session.department}</p>
-        <p>Pass: {session.pass_number}</p>
-        <p>Created: {session.created_at}</p>
-      </div>
-      <p className="text-sm text-black/60 dark:text-white/60">
-        Notes for this session will go here.
-      </p>
-    </div>
+    <NotesWorkspace session={session} initialShots={shots} initialNotes={notes} />
   );
 }
