@@ -1,0 +1,15 @@
+import { isVercel } from "@/lib/db";
+import SessionSetupForm from "./SessionSetupForm";
+
+export default function NewSessionPage() {
+  if (isVercel) {
+    return (
+      <div className="flex flex-col flex-1 items-center justify-center gap-4 p-16">
+        <h1 className="text-2xl font-semibold">New Review Session</h1>
+        <p className="max-w-md text-center">Demo mode: no local database</p>
+      </div>
+    );
+  }
+
+  return <SessionSetupForm />;
+}
