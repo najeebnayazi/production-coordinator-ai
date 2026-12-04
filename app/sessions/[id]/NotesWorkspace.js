@@ -16,14 +16,33 @@ function isMatched(note) {
   );
 }
 
-function isNeedsChecking(note) {
-  return !isGeneral(note) && !isMatched(note);
-}
-
 function shotLabel(shotCode) {
   if (shotCode === "GENERAL") return "GENERAL";
   if (!shotCode) return "No shot assigned yet";
   return shotCode;
+}
+
+// A pending item matches a note already saved for this session — same
+// source, same shot, same text — so confirming it would create a duplicate.
+function isDuplicateNote(item, notes) {
+  return notes.some(
+    (note) =>
+      note.note_source === item.source &&
+      note.shot_code === item.shotCode &&
+      note.note_text.trim() === item.noteText.trim()
+  );
+}
+
+// A pending item can't be confirmed until it has a shot (or GENERAL) and
+// isn't a duplicate of something already saved. Returns why, or null.
+function blockedReason(item, notes) {
+  if (item.shotCode === null) {
+    return "Choose a shot or GENERAL before confirming.";
+  }
+  if (isDuplicateNote(item, notes)) {
+    return "This looks like a duplicate of a note already saved for this session.";
+  }
+  return null;
 }
 
 export default function NotesWorkspace({ session, initialShots, initialNotes }) {
@@ -51,8 +70,6 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
   const [confirmingAll, setConfirmingAll] = useState(false);
   const [confirmError, setConfirmError] = useState("");
 
-  const [pendingShot, setPendingShot] = useState({}); // noteId -> selected shot code
-  const [confirmingId, setConfirmingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -217,9 +234,10 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
 
   async function handleConfirmAll() {
     if (pendingItems.length === 0) return;
-    // Defensive guard: never bulk-save a note with no shot set — the
-    // button should already be disabled in that case.
-    if (pendingItems.some((item) => item.shotCode === null)) return;
+    // Defensive guard: never bulk-save a note with no shot set, or a
+    // duplicate of one already saved — the button should already be
+    // disabled in that case.
+    if (pendingItems.some((item) => blockedReason(item, notes) !== null)) return;
 
     setConfirmError("");
     setConfirmingAll(true);
@@ -240,32 +258,6 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
       setConfirmError(err.message);
     } finally {
       setConfirmingAll(false);
-    }
-  }
-
-  async function handleConfirmShot(noteId) {
-    const shotCode = pendingShot[noteId];
-    if (!shotCode) return;
-
-    setConfirmingId(noteId);
-
-    try {
-      const res = await fetch(`/api/sessions/${session.id}/notes/${noteId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shot_code: shotCode }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error ?? "Couldn't update that note.");
-      }
-
-      setNotes(data.notes);
-    } catch (err) {
-      alert(err.message);
-    } finally {
-      setConfirmingId(null);
     }
   }
 
@@ -290,7 +282,6 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
     }
   }
 
-  const needsChecking = notes.filter(isNeedsChecking);
   const general = notes.filter(isGeneral);
   const generalDirector = general.filter((n) => n.note_source === "director");
   const generalClient = general.filter((n) => n.note_source === "client");
@@ -303,16 +294,18 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
     }))
     .filter((group) => group.notes.length > 0);
 
-  // An "unsure" pending note (no shot set at all) must be resolved or
-  // discarded before Confirm All can run — otherwise it slips through the
-  // one step meant to catch it.
-  const hasUnresolvedItems = pendingItems.some((item) => item.shotCode === null);
+  // A pending note with no shot set, or a duplicate of one already saved,
+  // must be resolved or discarded before Confirm All can run — otherwise
+  // it slips through the one step meant to catch it.
+  const hasBlockedItems = pendingItems.some(
+    (item) => blockedReason(item, notes) !== null
+  );
   const bulkActionsLoading = confirmingAll || savingTempId !== null;
   const showTopBulkActions = pendingItems.length > 4;
 
   return (
     <div className="flex flex-col flex-1 items-center gap-8 p-16">
-      <div className="flex flex-col items-center gap-1 text-center">
+      <div className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-2xl font-semibold">Review Session #{session.id}</h1>
         <p className="text-sm text-black/60 dark:text-white/60">
           {session.show_code} {session.episode_code} &middot; {session.department}{" "}
@@ -400,17 +393,24 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
                 onDiscardAll={handleDiscardAll}
                 confirmingAll={confirmingAll}
                 loadingDisabled={bulkActionsLoading}
-                confirmBlocked={hasUnresolvedItems}
+                confirmBlocked={hasBlockedItems}
               />
               {confirmError && <p className="text-sm text-red-600">{confirmError}</p>}
             </>
           )}
 
           <div className="flex flex-col gap-2">
-            {pendingItems.map((item) => (
+            {pendingItems.map((item) => {
+              const itemBlockedReason = blockedReason(item, notes);
+
+              return (
               <div
                 key={item.tempId}
-                className="flex flex-col gap-2 rounded border border-black/10 bg-white p-3 dark:border-white/10 dark:bg-black"
+                className={
+                  itemBlockedReason
+                    ? "flex flex-col gap-2 rounded border border-yellow-400 bg-yellow-50 p-3 dark:border-yellow-700 dark:bg-yellow-900/20"
+                    : "flex flex-col gap-2 rounded border border-black/10 bg-white p-3 dark:border-white/10 dark:bg-black"
+                }
               >
                 {editingTempId === item.tempId ? (
                   <>
@@ -461,11 +461,16 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
                       <strong>{shotLabel(item.shotCode)}</strong>: {item.noteText}
                     </p>
                     <p className="text-xs text-black/60 dark:text-white/60">
-                      Confidence: {item.matchConfidence}
+                      AI confidence: {item.matchConfidence}
                       {item.matchConfidence !== "high" && item.matchReason && (
                         <> &middot; {item.matchReason}</>
                       )}
                     </p>
+                    {itemBlockedReason && (
+                      <p className="text-xs font-medium text-yellow-800 dark:text-yellow-300">
+                        {itemBlockedReason}
+                      </p>
+                    )}
                     <div className="flex gap-2">
                       <button
                         onClick={() => handleStartEdit(item)}
@@ -475,7 +480,12 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
                       </button>
                       <button
                         onClick={() => handleConfirmOne(item.tempId)}
-                        disabled={savingTempId === item.tempId || confirmingAll}
+                        disabled={
+                          savingTempId === item.tempId ||
+                          confirmingAll ||
+                          !!itemBlockedReason
+                        }
+                        title={itemBlockedReason ?? undefined}
                         className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-black"
                       >
                         {savingTempId === item.tempId ? "Saving..." : "Confirm"}
@@ -491,7 +501,8 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
                   </>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <BulkActions
@@ -499,73 +510,11 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
             onDiscardAll={handleDiscardAll}
             confirmingAll={confirmingAll}
             loadingDisabled={bulkActionsLoading}
-            confirmBlocked={hasUnresolvedItems}
+            confirmBlocked={hasBlockedItems}
           />
           {confirmError && <p className="text-sm text-red-600">{confirmError}</p>}
         </div>
       )}
-
-      <div className="flex w-full max-w-2xl flex-col gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Needs checking</h2>
-          <p className="text-sm text-black/60 dark:text-white/60">
-            The AI wasn&apos;t confident which shot these saved notes belong to. Pick
-            the right shot below (or mark it GENERAL) and confirm to lock it in.
-          </p>
-        </div>
-        {needsChecking.length === 0 && (
-          <p className="text-sm text-black/60 dark:text-white/60">
-            Nothing needs checking right now.
-          </p>
-        )}
-        {needsChecking.map((note) => (
-          <div
-            key={note.id}
-            className="flex flex-col gap-2 rounded border border-yellow-400 bg-yellow-50 p-3 dark:border-yellow-700 dark:bg-yellow-900/20"
-          >
-            <p className="text-sm font-medium capitalize">{note.note_source}</p>
-            <p className="text-sm">{note.note_text}</p>
-            {note.match_reason && (
-              <p className="text-xs text-black/60 dark:text-white/60">
-                {note.match_reason}
-              </p>
-            )}
-            <div className="flex items-center gap-2">
-              <select
-                value={pendingShot[note.id] ?? note.shot_code ?? ""}
-                onChange={(e) =>
-                  setPendingShot((prev) => ({ ...prev, [note.id]: e.target.value }))
-                }
-                className="rounded border border-black/20 px-2 py-1 text-sm dark:border-white/20 dark:bg-black"
-              >
-                <option value="">Choose a shot</option>
-                <option value="GENERAL">GENERAL</option>
-                {shots.map((shotCode) => (
-                  <option key={shotCode} value={shotCode}>
-                    {shotCode}
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={() => handleConfirmShot(note.id)}
-                disabled={
-                  confirmingId === note.id || !(pendingShot[note.id] ?? note.shot_code)
-                }
-                className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-black"
-              >
-                {confirmingId === note.id ? "Saving..." : "Confirm"}
-              </button>
-              <button
-                onClick={() => handleDelete(note.id)}
-                disabled={deletingId === note.id}
-                className="rounded border border-red-400 px-3 py-1 text-sm text-red-600 disabled:opacity-50"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
 
       <div className="flex w-full max-w-2xl items-center gap-3">
         <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
@@ -574,6 +523,14 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
         </span>
         <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
       </div>
+
+      <a
+        href={`/api/sessions/${session.id}/notes/export`}
+        download
+        className="rounded border border-black/20 px-3 py-1.5 text-sm dark:border-white/20"
+      >
+        Download Notes Sheet
+      </a>
 
       <div className="flex w-full max-w-2xl flex-col gap-3">
         <h2 className="text-lg font-semibold">General notes</h2>
@@ -651,7 +608,8 @@ function BulkActions({
       </div>
       {confirmBlocked && (
         <p className="text-xs text-black/60 dark:text-white/60">
-          Give every unsure note a shot (or discard it) before confirming all.
+          Resolve every flagged note below — missing shot or possible duplicate —
+          or discard it, before confirming all.
         </p>
       )}
     </div>
