@@ -4,16 +4,15 @@ import { useRef, useState } from "react";
 
 const SOURCES = ["director", "client"];
 
+// Visibility depends only on the shot code, never on confidence — a
+// confirmed note has already passed coordinator checking regardless of
+// how confident the AI originally was.
 function isGeneral(note) {
-  return note.match_confidence === "high" && note.shot_code === "GENERAL";
+  return note.shot_code === "GENERAL";
 }
 
 function isMatched(note) {
-  return (
-    note.match_confidence === "high" &&
-    !!note.shot_code &&
-    note.shot_code !== "GENERAL"
-  );
+  return !!note.shot_code && note.shot_code !== "GENERAL";
 }
 
 function shotLabel(shotCode) {
