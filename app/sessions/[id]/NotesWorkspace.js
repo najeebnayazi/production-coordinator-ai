@@ -45,9 +45,15 @@ function blockedReason(item, notes) {
   return null;
 }
 
-export default function NotesWorkspace({ session, initialShots, initialNotes }) {
+export default function NotesWorkspace({
+  session,
+  initialShots,
+  initialNotes,
+  initialFlags,
+}) {
   const [shots, setShots] = useState(initialShots);
   const [notes, setNotes] = useState(initialNotes);
+  const [flags, setFlags] = useState(initialFlags);
 
   const [source, setSource] = useState("");
   const [notesText, setNotesText] = useState("");
@@ -57,6 +63,10 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+
+  const [preparing, setPreparing] = useState(false);
+  const [prepareError, setPrepareError] = useState("");
+  const [prepareProblems, setPrepareProblems] = useState([]);
 
   // Items the AI has analyzed but that are NOT yet saved to the database.
   const [pendingItems, setPendingItems] = useState([]);
@@ -279,6 +289,30 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
       alert(err.message);
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handlePrepareForReview() {
+    setPreparing(true);
+    setPrepareError("");
+    setPrepareProblems([]);
+
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/flags`, {
+        method: "POST",
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error ?? "Couldn't prepare this session for review.");
+      }
+
+      setFlags(data.flags);
+      setPrepareProblems(data.problems ?? []);
+    } catch (err) {
+      setPrepareError(err.message);
+    } finally {
+      setPreparing(false);
     }
   }
 
@@ -524,13 +558,38 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
         <div className="h-px flex-1 bg-black/10 dark:bg-white/10" />
       </div>
 
-      <a
-        href={`/api/sessions/${session.id}/notes/export`}
-        download
-        className="rounded border border-black/20 px-3 py-1.5 text-sm dark:border-white/20"
-      >
-        Download Notes Sheet
-      </a>
+      <div className="flex items-center gap-3">
+        <a
+          href={`/api/sessions/${session.id}/notes/export`}
+          download
+          className="rounded border border-black/20 px-3 py-1.5 text-sm dark:border-white/20"
+        >
+          Download Notes Sheet
+        </a>
+        <button
+          onClick={handlePrepareForReview}
+          disabled={preparing}
+          className="rounded bg-black px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-black"
+        >
+          {preparing ? "Preparing..." : "Prepare for Review"}
+        </button>
+      </div>
+      {prepareError && (
+        <p className="max-w-2xl text-sm text-red-600">{prepareError}</p>
+      )}
+      {prepareProblems.length > 0 && (
+        <div className="w-full max-w-2xl rounded border border-yellow-400 bg-yellow-50 p-3 text-sm dark:border-yellow-700 dark:bg-yellow-900/20">
+          <p className="font-medium">
+            {prepareProblems.length} issue
+            {prepareProblems.length === 1 ? "" : "s"} with the AI&apos;s reply:
+          </p>
+          <ul className="list-inside list-disc">
+            {prepareProblems.map((problem, i) => (
+              <li key={i}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="flex w-full max-w-2xl flex-col gap-3">
         <h2 className="text-lg font-semibold">General notes</h2>
@@ -541,7 +600,13 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
             <p className="text-sm text-black/60 dark:text-white/60">None.</p>
           )}
           {generalDirector.map((note) => (
-            <NoteRow key={note.id} note={note} onDelete={handleDelete} deleting={deletingId === note.id} />
+            <NoteRow
+              key={note.id}
+              note={note}
+              flags={flags.filter((flag) => flag.note_id === note.id)}
+              onDelete={handleDelete}
+              deleting={deletingId === note.id}
+            />
           ))}
         </div>
 
@@ -551,7 +616,13 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
             <p className="text-sm text-black/60 dark:text-white/60">None.</p>
           )}
           {generalClient.map((note) => (
-            <NoteRow key={note.id} note={note} onDelete={handleDelete} deleting={deletingId === note.id} />
+            <NoteRow
+              key={note.id}
+              note={note}
+              flags={flags.filter((flag) => flag.note_id === note.id)}
+              onDelete={handleDelete}
+              deleting={deletingId === note.id}
+            />
           ))}
         </div>
       </div>
@@ -570,6 +641,7 @@ export default function NotesWorkspace({ session, initialShots, initialNotes }) 
               <NoteRow
                 key={note.id}
                 note={note}
+                flags={flags.filter((flag) => flag.note_id === note.id)}
                 onDelete={handleDelete}
                 deleting={deletingId === note.id}
               />
@@ -616,20 +688,36 @@ function BulkActions({
   );
 }
 
-function NoteRow({ note, onDelete, deleting }) {
+function NoteRow({ note, flags = [], onDelete, deleting }) {
   return (
-    <div className="flex items-start justify-between gap-3 rounded border border-black/10 p-2 text-sm dark:border-white/10">
-      <p>
-        <span className="font-medium capitalize">{note.note_source}:</span>{" "}
-        {note.note_text}
-      </p>
-      <button
-        onClick={() => onDelete(note.id)}
-        disabled={deleting}
-        className="shrink-0 rounded border border-red-400 px-2 py-1 text-xs text-red-600 disabled:opacity-50"
-      >
-        Delete
-      </button>
+    <div className="flex flex-col gap-2 rounded border border-black/10 p-2 text-sm dark:border-white/10">
+      <div className="flex items-start justify-between gap-3">
+        <p>
+          <span className="font-medium capitalize">{note.note_source}:</span>{" "}
+          {note.note_text}
+        </p>
+        <button
+          onClick={() => onDelete(note.id)}
+          disabled={deleting}
+          className="shrink-0 rounded border border-red-400 px-2 py-1 text-xs text-red-600 disabled:opacity-50"
+        >
+          Delete
+        </button>
+      </div>
+      {flags.length > 0 && (
+        <ul className="flex flex-col gap-1 border-t border-black/10 pt-2 dark:border-white/10">
+          {flags.map((flag) => (
+            <li
+              key={flag.id}
+              className="rounded border border-orange-400 bg-orange-50 px-2 py-1 text-xs dark:border-orange-700 dark:bg-orange-900/20"
+            >
+              <span className="font-medium">{flag.flag_type}</span>: {flag.flag_detail} (
+              {flag.confidence}
+              {flag.is_edited === 1 ? ", edited" : ""})
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

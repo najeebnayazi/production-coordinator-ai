@@ -3,6 +3,7 @@ import {
   getReviewSessionById,
   getShotsForEpisode,
   getNotesForSession,
+  getFlagsForSession,
 } from "@/lib/db";
 import NotesWorkspace from "./NotesWorkspace";
 
@@ -34,8 +35,14 @@ export default async function SessionPage({ params }) {
 
   const shots = getShotsForEpisode(session.show_code, session.episode_code);
   const notes = getNotesForSession(session.id);
+  const flags = getFlagsForSession(session.id);
 
   return (
-    <NotesWorkspace session={session} initialShots={shots} initialNotes={notes} />
+    <NotesWorkspace
+      session={session}
+      initialShots={shots}
+      initialNotes={notes}
+      initialFlags={flags}
+    />
   );
 }
