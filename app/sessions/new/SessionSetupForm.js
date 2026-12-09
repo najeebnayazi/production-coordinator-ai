@@ -168,14 +168,14 @@ export default function SessionSetupForm() {
     !starting;
 
   return (
-    <div className="flex flex-col flex-1 items-center gap-8 p-16">
-      <h1 className="text-2xl font-semibold">New Review Session</h1>
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-8 p-8">
+      <h1 className="text-2xl font-semibold text-text-primary">New Review Session</h1>
 
-      <div className="flex w-full max-w-md flex-col gap-4">
+      <div className="flex w-full flex-col gap-4 rounded-xl border border-card-border bg-card-bg p-5">
         <label className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Show</span>
+          <span className="text-sm font-medium text-text-primary">Show</span>
           <select
-            className="rounded border border-black/20 px-3 py-2 dark:border-white/20 dark:bg-black"
+            className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
             value="PWK"
             disabled
           >
@@ -184,22 +184,22 @@ export default function SessionSetupForm() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Episode</span>
+          <span className="text-sm font-medium text-text-primary">Episode</span>
           <input
             type="text"
             placeholder="e.g. 101"
             value={episodeCode}
             onChange={(e) => setEpisodeCode(e.target.value)}
-            className="rounded border border-black/20 px-3 py-2 dark:border-white/20 dark:bg-black"
+            className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
           />
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Department</span>
+          <span className="text-sm font-medium text-text-primary">Department</span>
           <select
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
-            className="rounded border border-black/20 px-3 py-2 dark:border-white/20 dark:bg-black"
+            className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
           >
             <option value="">Choose a department</option>
             {DEPARTMENTS.map((dept) => (
@@ -211,33 +211,35 @@ export default function SessionSetupForm() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Pass</span>
+          <span className="text-sm font-medium text-text-primary">Pass</span>
           <input
             type="number"
             min={1}
             step={1}
             value={passNumber}
             onChange={(e) => setPassNumber(e.target.value)}
-            className="rounded border border-black/20 px-3 py-2 dark:border-white/20 dark:bg-black"
+            className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
           />
         </label>
       </div>
 
-      <div className="flex w-full max-w-md flex-col gap-3 rounded border border-black/10 p-4 dark:border-white/10">
-        <p className="font-semibold">Shot list</p>
+      <div className="flex w-full flex-col gap-3 rounded-xl border border-card-border bg-card-bg p-5">
+        <p className="font-semibold text-text-primary">Shot list</p>
 
         {!trimmedEpisode && (
-          <p className="text-sm">Enter an episode to check for shots.</p>
+          <p className="text-sm text-text-secondary">Enter an episode to check for shots.</p>
         )}
 
-        {trimmedEpisode && shotCountLoading && <p className="text-sm">Checking...</p>}
+        {trimmedEpisode && shotCountLoading && (
+          <p className="text-sm text-text-secondary">Checking...</p>
+        )}
 
         {trimmedEpisode && !shotCountLoading && shotCountError && (
           <p className="text-sm text-red-600">{shotCountError}</p>
         )}
 
         {trimmedEpisode && !shotCountLoading && !shotCountError && shotCount !== null && (
-          <p className="text-sm">
+          <p className="text-sm text-text-secondary">
             {shotCount > 0
               ? `${shotCount} shot${shotCount === 1 ? "" : "s"} loaded.`
               : "No shots yet for this episode. Upload a Flow export (CSV) to continue."}
@@ -250,7 +252,7 @@ export default function SessionSetupForm() {
             <button
               onClick={handleImport}
               disabled={importing}
-              className="rounded bg-black px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-white dark:text-black"
+              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary disabled:opacity-50"
             >
               {importing
                 ? "Importing..."
@@ -264,9 +266,9 @@ export default function SessionSetupForm() {
         {importError && <p className="text-sm text-red-600">{importError}</p>}
 
         {importResult && (
-          <div className="flex flex-col gap-2 text-sm">
+          <div className="flex flex-col gap-2 text-sm text-text-primary">
             {importResult.episodeMismatch && (
-              <p className="rounded border border-yellow-400 bg-yellow-50 p-2 text-yellow-900 dark:border-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-200">
+              <p className="rounded-lg border border-amber-400 bg-amber-50 p-2 text-amber-900">
                 This file looks like it&apos;s for episode{" "}
                 <strong>{importResult.episodeMismatch.detectedEpisode}</strong>,
                 but you&apos;re importing into episode{" "}
@@ -296,7 +298,7 @@ export default function SessionSetupForm() {
             )}
 
             {importResult.notSaved.length > 0 && (
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1 text-text-secondary">
                 <p>
                   {importResult.notSaved.length} row
                   {importResult.notSaved.length === 1 ? "" : "s"} couldn&apos;t
@@ -316,11 +318,11 @@ export default function SessionSetupForm() {
         )}
       </div>
 
-      <div className="flex w-full max-w-md flex-col gap-2">
+      <div className="flex w-full flex-col gap-2">
         <button
           onClick={handleStart}
           disabled={!canStart}
-          className="rounded bg-green-600 px-4 py-2 text-white disabled:opacity-50"
+          className="flex h-10 items-center justify-center rounded-lg bg-primary text-sm font-medium text-white disabled:opacity-50"
         >
           {starting ? "Starting..." : "Start"}
         </button>

@@ -1,0 +1,234 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import FlagTag from "@/components/flag-tag";
+import NotesTable from "@/components/notes-table";
+import AddNotesPanel from "@/components/add-notes-panel";
+
+function formatPreparedAt(value) {
+  if (!value) return null;
+
+  const [datePart, timePart] = value.split(" ");
+  const today = new Date().toISOString().slice(0, 10);
+  const time = timePart?.slice(0, 5) ?? "";
+
+  return datePart === today ? `today, ${time}` : `on ${datePart}, ${time}`;
+}
+
+export default function SessionWorkspace({
+  session,
+  initialShots,
+  initialNotes,
+  initialFlags,
+  otherPasses,
+}) {
+  const [shots, setShots] = useState(initialShots);
+  const [notes, setNotes] = useState(initialNotes);
+  const [flags, setFlags] = useState(initialFlags);
+  const [flagsPreparedAt, setFlagsPreparedAt] = useState(session.flags_prepared_at);
+
+  const [panelOpen, setPanelOpen] = useState(false);
+
+  const [preparing, setPreparing] = useState(false);
+  const [prepareError, setPrepareError] = useState("");
+  const [prepareProblems, setPrepareProblems] = useState([]);
+
+  const [deletingId, setDeletingId] = useState(null);
+
+  async function handlePrepareFlags() {
+    setPreparing(true);
+    setPrepareError("");
+    setPrepareProblems([]);
+
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/flags`, { method: "POST" });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error ?? "Couldn't prepare this session for review.");
+      }
+
+      setFlags(data.flags);
+      setPrepareProblems(data.problems ?? []);
+      setFlagsPreparedAt(data.flagsPreparedAt);
+    } catch (err) {
+      setPrepareError(err.message);
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  async function handleDeleteNote(noteId) {
+    setDeletingId(noteId);
+
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/notes/${noteId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error ?? "Couldn't delete that note.");
+      }
+
+      setNotes(data.notes);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  function handleNotesSaved(newNotes, newShots) {
+    setNotes(newNotes);
+    setShots(newShots);
+  }
+
+  const flaggedShotCodes = new Set();
+  const noteShotById = new Map(notes.map((note) => [note.id, note.shot_code]));
+  for (const flag of flags) {
+    const shotCode = noteShotById.get(flag.note_id);
+    if (shotCode) flaggedShotCodes.add(shotCode);
+  }
+
+  const flagTypeCounts = new Map();
+  for (const flag of flags) {
+    flagTypeCounts.set(flag.flag_type, (flagTypeCounts.get(flag.flag_type) ?? 0) + 1);
+  }
+
+  const preparedLabel = formatPreparedAt(flagsPreparedAt);
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
+      <nav className="text-sm text-text-secondary">
+        <Link href="/" className="hover:text-text-primary">
+          Sessions
+        </Link>{" "}
+        / {session.show_code} {session.episode_code}
+      </nav>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2xl font-semibold text-text-primary">
+            {session.show_code} {session.episode_code}
+          </h1>
+          <p className="text-sm text-text-secondary">{session.department} review</p>
+
+          {otherPasses.length > 1 && (
+            <div className="inline-flex rounded-lg border border-secondary-border p-0.5">
+              {otherPasses.map((pass) => (
+                <Link
+                  key={pass.id}
+                  href={`/sessions/${pass.id}`}
+                  className={`rounded-md px-3 py-1 text-sm font-medium ${
+                    pass.id === session.id
+                      ? "bg-primary text-white"
+                      : "text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  Pass {pass.pass_number}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          <p className="text-sm text-text-secondary">
+            {shots.length} shot{shots.length === 1 ? "" : "s"} &middot; {notes.length} note
+            {notes.length === 1 ? "" : "s"}
+          </p>
+        </div>
+
+        <div className="flex flex-col items-end gap-2">
+          <p className="text-sm text-text-secondary">
+            {preparedLabel ? `Flags prepared ${preparedLabel}` : "Flags not prepared yet"}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrepareFlags}
+              disabled={preparing}
+              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary disabled:opacity-50"
+            >
+              {preparing
+                ? "Preparing..."
+                : flagsPreparedAt
+                ? "Refresh flags"
+                : "Prepare flags"}
+            </button>
+            <a
+              href={`/api/sessions/${session.id}/notes/export`}
+              download
+              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary"
+            >
+              Download sheet
+            </a>
+            <button
+              type="button"
+              onClick={() => setPanelOpen(true)}
+              className="flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-white"
+            >
+              + Add notes
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {prepareError && <p className="text-sm text-red-600">{prepareError}</p>}
+      {prepareProblems.length > 0 && (
+        <div className="rounded-lg border border-card-border bg-card-bg p-3 text-sm">
+          <p className="font-medium text-text-primary">
+            {prepareProblems.length} issue{prepareProblems.length === 1 ? "" : "s"} with the
+            AI&apos;s reply:
+          </p>
+          <ul className="list-inside list-disc text-text-secondary">
+            {prepareProblems.map((problem, i) => (
+              <li key={i}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3 rounded-xl border border-card-border bg-card-bg p-5">
+        <p className="text-sm text-text-primary">
+          {flags.length} AI flag{flags.length === 1 ? "" : "s"} on {flaggedShotCodes.size} shot
+          {flaggedShotCodes.size === 1 ? "" : "s"} to refer to during the review.
+        </p>
+        {flagTypeCounts.size > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            {[...flagTypeCounts.entries()].map(([flagType, count]) => (
+              <div key={flagType} className="flex items-center gap-1.5">
+                <FlagTag flagType={flagType} confidence="high" />
+                <span className="text-sm text-text-secondary">{count}</span>
+              </div>
+            ))}
+            <div className="flex items-center gap-1.5">
+              <span
+                className="inline-block h-4 w-8 rounded-full"
+                style={{ border: "1px dashed #5F5E5A" }}
+              />
+              <span className="text-xs text-text-secondary">Dashed = check</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <NotesTable
+        shots={shots}
+        notes={notes}
+        flags={flags}
+        onDeleteNote={handleDeleteNote}
+        deletingId={deletingId}
+      />
+
+      <AddNotesPanel
+        isOpen={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        session={session}
+        shots={shots}
+        notes={notes}
+        onSaved={handleNotesSaved}
+      />
+    </div>
+  );
+}

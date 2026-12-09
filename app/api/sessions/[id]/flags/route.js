@@ -8,6 +8,7 @@ import {
   getFlagsForSession,
   deleteNonEditedFlagsForSession,
   insertFlag,
+  markFlagsPreparedNow,
 } from "@/lib/db";
 import { FLAGS_PROMPT } from "@/lib/prompts/flags-prompt";
 import {
@@ -120,11 +121,14 @@ export async function POST(request, { params }) {
       savedCount++;
     }
 
+    const flagsPreparedAt = markFlagsPreparedNow(session.id);
+
     return NextResponse.json({
       savedCount,
       problems,
       flags: getFlagsForSession(session.id),
       hadPreviousPass: previousSession !== null,
+      flagsPreparedAt,
     });
   } catch (error) {
     return NextResponse.json(
