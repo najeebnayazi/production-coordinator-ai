@@ -203,6 +203,7 @@ export default function AddNotesPanel({ isOpen, onClose, session, shots, notes, 
 
       let latestNotes = notes;
       let latestShots = shots;
+      let latestNotesChangedAt = null;
 
       for (const group of Object.values(bySource)) {
         const res = await fetch(`/api/sessions/${session.id}/notes`, {
@@ -222,9 +223,10 @@ export default function AddNotesPanel({ isOpen, onClose, session, shots, notes, 
         if (!res.ok) throw new Error(data.error ?? "Couldn't save these notes.");
         latestNotes = data.notes;
         latestShots = data.shots;
+        latestNotesChangedAt = data.notesChangedAt;
       }
 
-      onSaved(latestNotes, latestShots);
+      onSaved(latestNotes, latestShots, latestNotesChangedAt);
       setPendingItems([]);
       onClose();
     } catch (err) {

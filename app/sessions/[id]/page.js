@@ -4,6 +4,7 @@ import {
   getShotsForEpisode,
   getNotesForSession,
   getFlagsForSession,
+  getResponsesForSession,
   getSessionsForEpisodeDepartment,
 } from "@/lib/db";
 import SessionWorkspace from "./SessionWorkspace";
@@ -39,6 +40,7 @@ export default async function SessionPage({ params }) {
   const shots = getShotsForEpisode(session.show_code, session.episode_code);
   const notes = getNotesForSession(session.id);
   const flags = getFlagsForSession(session.id);
+  const responses = getResponsesForSession(session.id);
   const otherPasses = getSessionsForEpisodeDepartment(
     session.show_code,
     session.episode_code,
@@ -51,6 +53,7 @@ export default async function SessionPage({ params }) {
       initialShots={shots}
       initialNotes={notes}
       initialFlags={flags}
+      initialResponses={responses}
       otherPasses={otherPasses}
     />
   );

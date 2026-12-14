@@ -5,10 +5,59 @@ import {
   getReviewSessionById,
   getShotsForEpisode,
   getNotesForSession,
+  getFlagsForSession,
+  getResponsesForSession,
 } from "@/lib/db";
 
 const HEADER_ROW_NUMBER = 3;
-const COLUMN_COUNT = 6;
+
+const FLAG_LABELS = {
+  other_department: "Other department",
+  repeat: "Repeat",
+  contradicts_earlier_pass: "Contradicts last pass",
+  director_vs_client: "Director vs client",
+  needs_direction: "Needs direction",
+  approval_pending: "Approval pending",
+};
+
+function flagLine(flag) {
+  const base = FLAG_LABELS[flag.flag_type] ?? flag.flag_type;
+  const department =
+    flag.flag_type === "other_department"
+      ? flag.flag_detail.match(/Needs ([^:]+):/)?.[1]
+      : undefined;
+  const label = department ? `${base} · ${department}` : base;
+
+  return `${label}: ${flag.flag_detail}`;
+}
+
+// One line per flag on this shot's notes — a director_vs_client pair (the
+// same issue flagged on both the director and client note) is shown once.
+function buildFlagLines(bucketNotes, flags) {
+  const noteIds = new Set(bucketNotes.map((note) => note.id));
+  const relevant = flags.filter((flag) => noteIds.has(flag.note_id));
+  const consumed = new Set();
+  const lines = [];
+
+  for (const flag of relevant) {
+    if (consumed.has(flag.id)) continue;
+
+    if (flag.flag_type === "director_vs_client") {
+      const partner = relevant.find(
+        (other) =>
+          other.id !== flag.id &&
+          !consumed.has(other.id) &&
+          other.flag_type === "director_vs_client"
+      );
+      if (partner) consumed.add(partner.id);
+    }
+
+    consumed.add(flag.id);
+    lines.push(flagLine(flag));
+  }
+
+  return lines;
+}
 
 function joinBullets(texts) {
   const nonEmpty = texts.filter((text) => text && text.trim() !== "");
@@ -19,23 +68,23 @@ function joinBullets(texts) {
   return nonEmpty.map((text) => `• ${text}`).join("\n");
 }
 
-function buildRow(shotLabel, bucketNotes) {
+function buildRow(shotLabel, bucketNotes, flags, responseText, includeFlags) {
   const directorTexts = bucketNotes
     .filter((note) => note.note_source === "director")
     .map((note) => note.note_text);
   const clientTexts = bucketNotes
     .filter((note) => note.note_source === "client")
     .map((note) => note.note_text);
-  const responseTexts = bucketNotes.map((note) => note.response).filter(Boolean);
 
-  return [
-    shotLabel,
-    joinBullets(directorTexts),
-    joinBullets(clientTexts),
-    "",
-    "",
-    joinBullets(responseTexts),
-  ];
+  const row = [shotLabel, joinBullets(directorTexts), joinBullets(clientTexts)];
+
+  if (includeFlags) {
+    row.push(buildFlagLines(bucketNotes, flags).join("\n"));
+  }
+
+  row.push(responseText ?? "");
+
+  return row;
 }
 
 export async function GET(request, { params }) {
@@ -54,8 +103,16 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: "Session not found." }, { status: 404 });
     }
 
+    const { searchParams } = new URL(request.url);
+    const includeFlags = searchParams.get("flags") === "1";
+
     const shots = getShotsForEpisode(session.show_code, session.episode_code);
     const notes = getNotesForSession(session.id);
+    const flags = includeFlags ? getFlagsForSession(session.id) : [];
+    const responses = getResponsesForSession(session.id);
+    const responseByShot = new Map(
+      responses.map((response) => [response.shot_code, response.response_text])
+    );
 
     const generalNotes = notes.filter((note) => note.shot_code === "GENERAL");
     const unmatchedNotes = notes.filter((note) => note.shot_code === null);
@@ -79,41 +136,51 @@ export async function GET(request, { params }) {
       new Date().toISOString().slice(0, 10),
     ]);
 
-    const headerRow = sheet.addRow([
-      "Shot code",
-      "Director note",
-      "Client note",
-      "Drawover",
-      "AI flags",
-      "Response",
-    ]);
+    const headers = ["Shot code", "Director note", "Client note"];
+    if (includeFlags) headers.push("AI flags");
+    headers.push("Response");
+
+    const headerRow = sheet.addRow(headers);
     headerRow.font = { bold: true };
 
-    sheet.addRow(buildRow("General notes", generalNotes));
+    sheet.addRow(
+      buildRow(
+        "General notes",
+        generalNotes,
+        flags,
+        responseByShot.get("GENERAL"),
+        includeFlags
+      )
+    );
 
     for (const shotCode of shots) {
-      sheet.addRow(buildRow(shotCode, notesByShot.get(shotCode)));
+      sheet.addRow(
+        buildRow(
+          shotCode,
+          notesByShot.get(shotCode),
+          flags,
+          responseByShot.get(shotCode),
+          includeFlags
+        )
+      );
     }
 
     if (unmatchedNotes.length > 0) {
-      sheet.addRow(buildRow("Unmatched", unmatchedNotes));
+      sheet.addRow(buildRow("Unmatched", unmatchedNotes, flags, undefined, includeFlags));
     }
+
+    const columnCount = headers.length;
 
     sheet.eachRow((row, rowNumber) => {
       if (rowNumber <= HEADER_ROW_NUMBER) return;
-      for (let colIndex = 1; colIndex <= COLUMN_COUNT; colIndex++) {
+      for (let colIndex = 1; colIndex <= columnCount; colIndex++) {
         row.getCell(colIndex).alignment = { wrapText: true, vertical: "top" };
       }
     });
 
-    sheet.columns = [
-      { width: 16 },
-      { width: 40 },
-      { width: 40 },
-      { width: 30 },
-      { width: 20 },
-      { width: 30 },
-    ];
+    sheet.columns = includeFlags
+      ? [{ width: 16 }, { width: 40 }, { width: 40 }, { width: 30 }, { width: 30 }]
+      : [{ width: 16 }, { width: 40 }, { width: 40 }, { width: 30 }];
 
     sheet.views = [{ state: "frozen", ySplit: HEADER_ROW_NUMBER }];
 

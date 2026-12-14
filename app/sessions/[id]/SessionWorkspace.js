@@ -21,14 +21,18 @@ export default function SessionWorkspace({
   initialShots,
   initialNotes,
   initialFlags,
+  initialResponses,
   otherPasses,
 }) {
   const [shots, setShots] = useState(initialShots);
   const [notes, setNotes] = useState(initialNotes);
   const [flags, setFlags] = useState(initialFlags);
+  const [responses, setResponses] = useState(initialResponses);
   const [flagsPreparedAt, setFlagsPreparedAt] = useState(session.flags_prepared_at);
+  const [notesChangedAt, setNotesChangedAt] = useState(session.notes_changed_at);
 
   const [panelOpen, setPanelOpen] = useState(false);
+  const [includeFlagsInDownload, setIncludeFlagsInDownload] = useState(false);
 
   const [preparing, setPreparing] = useState(false);
   const [prepareError, setPrepareError] = useState("");
@@ -73,6 +77,7 @@ export default function SessionWorkspace({
       }
 
       setNotes(data.notes);
+      setNotesChangedAt(data.notesChangedAt);
     } catch (err) {
       alert(err.message);
     } finally {
@@ -80,9 +85,62 @@ export default function SessionWorkspace({
     }
   }
 
-  function handleNotesSaved(newNotes, newShots) {
+  async function handleEditNote(noteId, noteText) {
+    const res = await fetch(`/api/sessions/${session.id}/notes/${noteId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ noteText }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error ?? "Couldn't save that note.");
+    }
+
+    setNotes(data.notes);
+    setNotesChangedAt(data.notesChangedAt);
+  }
+
+  async function handleMoveNote(noteId, shotCode) {
+    const res = await fetch(`/api/sessions/${session.id}/notes/${noteId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ shotCode }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error ?? "Couldn't move that note.");
+    }
+
+    setNotes(data.notes);
+    setNotesChangedAt(data.notesChangedAt);
+  }
+
+  async function handleSaveResponse(shotCode, responseText) {
+    const res = await fetch(`/api/sessions/${session.id}/responses`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ shotCode, responseText }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error ?? "Couldn't save that response.");
+    }
+
+    setResponses((prev) => {
+      const withoutShot = prev.filter((response) => response.shot_code !== shotCode);
+      return data.deleted
+        ? withoutShot
+        : [...withoutShot, { shot_code: shotCode, response_text: responseText, updated_at: data.updatedAt }];
+    });
+  }
+
+  function handleNotesSaved(newNotes, newShots, newNotesChangedAt) {
     setNotes(newNotes);
     setShots(newShots);
+    if (newNotesChangedAt) setNotesChangedAt(newNotesChangedAt);
   }
 
   const flaggedShotCodes = new Set();
@@ -156,13 +214,26 @@ export default function SessionWorkspace({
                 ? "Refresh flags"
                 : "Prepare flags"}
             </button>
-            <a
-              href={`/api/sessions/${session.id}/notes/export`}
-              download
-              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary"
-            >
-              Download sheet
-            </a>
+            <div className="flex items-center gap-2 rounded-lg border border-secondary-border bg-card-bg pl-1">
+              <a
+                href={`/api/sessions/${session.id}/notes/export${
+                  includeFlagsInDownload ? "?flags=1" : ""
+                }`}
+                download
+                className="flex h-10 items-center justify-center px-3 text-sm font-medium text-text-primary"
+              >
+                Download sheet
+              </a>
+              <label className="flex items-center gap-1.5 border-l border-secondary-border px-3 text-xs text-text-secondary">
+                <input
+                  type="checkbox"
+                  checked={includeFlagsInDownload}
+                  onChange={(event) => setIncludeFlagsInDownload(event.target.checked)}
+                  className="h-3.5 w-3.5"
+                />
+                Include AI flags
+              </label>
+            </div>
             <button
               type="button"
               onClick={() => setPanelOpen(true)}
@@ -213,11 +284,28 @@ export default function SessionWorkspace({
         )}
       </div>
 
+      {notesChangedAt && flagsPreparedAt && notesChangedAt > flagsPreparedAt && (
+        <p className="-mt-3 text-sm text-text-secondary">
+          Notes have changed since flags were prepared.{" "}
+          <button
+            type="button"
+            onClick={handlePrepareFlags}
+            className="text-primary hover:underline"
+          >
+            Refresh flags
+          </button>
+        </p>
+      )}
+
       <NotesTable
         shots={shots}
         notes={notes}
         flags={flags}
+        responses={responses}
+        onSaveResponse={handleSaveResponse}
         onDeleteNote={handleDeleteNote}
+        onEditNote={handleEditNote}
+        onMoveNote={handleMoveNote}
         deletingId={deletingId}
       />
 

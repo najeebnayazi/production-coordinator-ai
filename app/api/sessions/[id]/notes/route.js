@@ -5,6 +5,7 @@ import {
   getShotsForEpisode,
   getNotesForSession,
   insertNote,
+  touchNotesChanged,
 } from "@/lib/db";
 import { reconcileShotCode } from "@/lib/notesIntake";
 
@@ -102,8 +103,9 @@ export async function POST(request, { params }) {
       });
     }
 
+    const notesChangedAt = touchNotesChanged(session.id);
     const notes = getNotesForSession(session.id);
-    return NextResponse.json({ added: items.length, notes, shots });
+    return NextResponse.json({ added: items.length, notes, shots, notesChangedAt });
   } catch (error) {
     return NextResponse.json(
       { error: error.message ?? "Couldn't save these notes." },
