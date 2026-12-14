@@ -49,7 +49,7 @@ export default async function HomePage() {
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-8 p-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-text-primary">Review sessions</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">Notes review trackers</h1>
         <Link
           href="/sessions/new"
           className="flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white"
