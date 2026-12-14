@@ -65,6 +65,7 @@ export async function POST(request, { params }) {
       max_tokens: 4096,
       system: INTAKE_PROMPT,
       messages: [{ role: "user", content: userMessage }],
+      thinking: { type: "disabled" },
     });
 
     if (message.stop_reason === "max_tokens") {

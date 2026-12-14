@@ -211,7 +211,7 @@ export default function SessionWorkspace({
               {preparing
                 ? "Preparing..."
                 : flagsPreparedAt
-                ? "Refresh flags"
+                ? "Refresh AI flags"
                 : "Prepare flags"}
             </button>
             <div className="flex items-center gap-2 rounded-lg border border-secondary-border bg-card-bg pl-1">
@@ -292,7 +292,7 @@ export default function SessionWorkspace({
             onClick={handlePrepareFlags}
             className="text-primary hover:underline"
           >
-            Refresh flags
+            Refresh AI flags
           </button>
         </p>
       )}
