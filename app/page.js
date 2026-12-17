@@ -50,12 +50,20 @@ export default async function HomePage() {
     <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-8 p-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-text-primary">Notes review trackers</h1>
-        <Link
-          href="/sessions/new"
-          className="flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white"
-        >
-          + New session
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/schedule"
+            className="flex h-10 items-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary"
+          >
+            Schedule
+          </Link>
+          <Link
+            href="/sessions/new"
+            className="flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white"
+          >
+            + New session
+          </Link>
+        </div>
       </div>
 
       {episodeGroups.length === 0 && (

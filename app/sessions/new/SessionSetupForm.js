@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-
-const DEPARTMENTS = ["Storyboard", "Layout", "Animation", "Lighting"];
+import { SHOW_CODE, REVIEW_DEPARTMENTS } from "@/lib/constants";
 
 export default function SessionSetupForm() {
   const router = useRouter();
@@ -32,7 +31,7 @@ export default function SessionSetupForm() {
 
     try {
       const res = await fetch(
-        `/api/shots?show_code=PWK&episode_code=${encodeURIComponent(episode)}`
+        `/api/shots?show_code=${SHOW_CODE}&episode_code=${encodeURIComponent(episode)}`
       );
       const data = await res.json();
 
@@ -86,7 +85,7 @@ export default function SessionSetupForm() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("show_code", "PWK");
+      formData.append("show_code", SHOW_CODE);
       formData.append("episode_code", trimmedEpisode);
 
       const res = await fetch("/api/shots/import", {
@@ -139,7 +138,7 @@ export default function SessionSetupForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          show_code: "PWK",
+          show_code: SHOW_CODE,
           episode_code: trimmedEpisode,
           department,
           pass_number: parsedPass,
@@ -176,10 +175,10 @@ export default function SessionSetupForm() {
           <span className="text-sm font-medium text-text-primary">Show</span>
           <select
             className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
-            value="PWK"
+            value={SHOW_CODE}
             disabled
           >
-            <option value="PWK">PWK</option>
+            <option value={SHOW_CODE}>{SHOW_CODE}</option>
           </select>
         </label>
 
@@ -202,7 +201,7 @@ export default function SessionSetupForm() {
             className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
           >
             <option value="">Choose a department</option>
-            {DEPARTMENTS.map((dept) => (
+            {REVIEW_DEPARTMENTS.map((dept) => (
               <option key={dept} value={dept}>
                 {dept}
               </option>

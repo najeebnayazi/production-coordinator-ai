@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SHOW_CODE } from "@/lib/constants";
 
 export default function AppHeader() {
   return (
@@ -11,7 +12,9 @@ export default function AppHeader() {
           Sessions
         </Link>
       </nav>
-      <p className="text-sm text-text-secondary">The Tumble Toads of Pondwick (PWK)</p>
+      <p className="text-sm text-text-secondary">
+        The Tumble Toads of Pondwick ({SHOW_CODE})
+      </p>
     </header>
   );
 }
