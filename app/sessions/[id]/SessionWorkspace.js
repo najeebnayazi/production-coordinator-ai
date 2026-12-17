@@ -160,7 +160,7 @@ export default function SessionWorkspace({
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
       <nav className="text-sm text-text-secondary">
-        <Link href="/" className="hover:text-text-primary">
+        <Link href="/notes" className="hover:text-text-primary">
           Sessions
         </Link>{" "}
         / {session.show_code} {session.episode_code}

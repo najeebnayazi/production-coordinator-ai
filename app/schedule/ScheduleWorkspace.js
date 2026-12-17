@@ -72,26 +72,32 @@ export default function ScheduleWorkspace({ initialImportInfo, initialItems }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-text-primary">Master schedule</h1>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx"
+        onChange={handleFileChosen}
+        className="hidden"
+      />
 
-        <div className="flex items-center gap-3">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx"
-            onChange={handleFileChosen}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {uploading ? "Importing..." : "Upload schedule"}
-          </button>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold text-text-primary">Master Schedule</h1>
+
+        {importInfo && (
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-text-secondary">
+              Last updated {importInfo.imported_at} &middot; {importInfo.file_name}
+            </p>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary disabled:opacity-50"
+            >
+              {uploading ? "Importing..." : "Update schedule"}
+            </button>
+          </div>
+        )}
       </div>
 
       {uploadError && (
@@ -100,12 +106,20 @@ export default function ScheduleWorkspace({ initialImportInfo, initialItems }) {
         </p>
       )}
 
-      {!importInfo && !uploadError && (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-card-border bg-card-bg p-16 text-center">
-          <p className="text-text-secondary">No schedule imported yet</p>
-          <p className="text-sm text-text-faint">
-            Upload the master schedule as an .xlsx file to get started.
+      {!importInfo && (
+        <div className="flex flex-col items-center gap-4 rounded-xl border border-card-border bg-card-bg p-16 text-center">
+          <p className="text-text-secondary">
+            Import the master schedule from Google Sheets: File &rarr; Download &rarr; Microsoft
+            Excel (.xlsx).
           </p>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-white disabled:opacity-50"
+          >
+            {uploading ? "Importing..." : "Upload schedule"}
+          </button>
         </div>
       )}
 
@@ -121,9 +135,6 @@ export default function ScheduleWorkspace({ initialImportInfo, initialItems }) {
                 </>
               )}
               .
-            </p>
-            <p className="text-xs text-text-faint">
-              From {importInfo.file_name}, imported {importInfo.imported_at}
             </p>
           </div>
 

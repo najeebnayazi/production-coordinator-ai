@@ -1,5 +1,5 @@
 import { Inter } from "next/font/google";
-import AppHeader from "@/components/app-header";
+import Sidebar from "@/components/sidebar";
 import "./globals.css";
 
 const inter = Inter({
@@ -14,9 +14,9 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
-      <body className="flex min-h-full flex-col font-sans antialiased">
-        <AppHeader />
-        <main className="flex flex-1 flex-col">{children}</main>
+      <body className="flex min-h-full font-sans antialiased">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </body>
     </html>
   );
