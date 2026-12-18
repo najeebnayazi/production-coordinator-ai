@@ -1,5 +1,12 @@
 import { connection } from "next/server";
-import { isVercel, getLatestScheduleImport, getScheduleItemsForImport } from "@/lib/db";
+import {
+  isVercel,
+  getLatestScheduleImport,
+  getScheduleItemsForImport,
+  getScheduleChangesForImport,
+  getPreviousScheduleImport,
+} from "@/lib/db";
+import { getTodayDateString } from "@/lib/today";
 import ScheduleWorkspace from "./ScheduleWorkspace";
 
 // Reads live schedule data straight from SQLite on every request.
@@ -18,6 +25,16 @@ export default async function SchedulePage() {
 
   const importInfo = getLatestScheduleImport();
   const items = importInfo ? getScheduleItemsForImport(importInfo.id) : [];
+  const changes = importInfo ? getScheduleChangesForImport(importInfo.id) : [];
+  const hadPreviousImport = importInfo ? getPreviousScheduleImport(importInfo.id) !== null : false;
 
-  return <ScheduleWorkspace initialImportInfo={importInfo} initialItems={items} />;
+  return (
+    <ScheduleWorkspace
+      initialImportInfo={importInfo}
+      initialItems={items}
+      initialChanges={changes}
+      initialHadPreviousImport={hadPreviousImport}
+      today={getTodayDateString()}
+    />
+  );
 }

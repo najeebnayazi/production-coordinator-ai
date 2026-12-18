@@ -1,0 +1,259 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DEPARTMENT_COLORS } from "@/lib/constants";
+import {
+  addDays,
+  buildGridColumns,
+  buildGridRows,
+  canGoEarlier,
+  canGoLater,
+  clampWindowStart,
+  defaultWindowStart,
+  formatWindowLabel,
+  getCellItems,
+  indexItemsByCell,
+  scheduleDateRange,
+} from "@/lib/scheduleGrid";
+
+const LABEL_COL_WIDTH = 140;
+const WEEKDAY_COL_WIDTH = 28;
+const WEEKEND_COL_WIDTH = 18;
+const HEADER_ROW_HEIGHT = 26;
+
+function episodeNumber(episode) {
+  return episode.split("_").pop();
+}
+
+function formatCellDate(dateStr) {
+  const date = new Date(`${dateStr}T00:00:00`);
+  return date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+}
+
+function EpisodeChip({ item, isOpen, onToggle }) {
+  const color = DEPARTMENT_COLORS[item.department] ?? "#5F5E5A";
+  const isNotes = item.type === "notes";
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex h-5 w-full items-center justify-center rounded text-[11px] font-medium"
+        style={
+          isNotes
+            ? { border: `1px solid ${color}`, color }
+            : { backgroundColor: `${color}1A`, color }
+        }
+      >
+        {episodeNumber(item.episode)}
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 top-full z-50 mt-1 w-48 rounded-lg border border-card-border bg-card-bg p-3 text-left shadow-lg">
+          <p className="text-sm font-medium text-text-primary">{item.episode}</p>
+          <p className="text-xs text-text-secondary">{item.department}</p>
+          <p className="text-xs text-text-secondary">{item.milestone}</p>
+          <p className="text-xs text-text-secondary">
+            {item.type === "notes" ? "Notes due" : "Delivery"}
+          </p>
+          <p className="mt-1 text-xs font-medium text-text-primary">
+            {formatCellDate(item.due_date)}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ScheduleGrid({ items, today }) {
+  const [windowStart, setWindowStart] = useState(() => defaultWindowStart(new Date(`${today}T00:00:00`)));
+  const [openKey, setOpenKey] = useState(null);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpenKey(null);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const { min: scheduleMinDate, max: scheduleMaxDate } = useMemo(
+    () => scheduleDateRange(items),
+    [items]
+  );
+
+  const columns = useMemo(() => buildGridColumns(windowStart, today), [windowStart, today]);
+  const rows = useMemo(() => buildGridRows(items), [items]);
+  const cellIndex = useMemo(() => indexItemsByCell(items), [items]);
+
+  function goTo(nextStart) {
+    setWindowStart(clampWindowStart(nextStart, scheduleMinDate, scheduleMaxDate));
+    setOpenKey(null);
+  }
+
+  const tableWidth =
+    LABEL_COL_WIDTH +
+    columns.reduce((sum, c) => sum + (c.isWeekend ? WEEKEND_COL_WIDTH : WEEKDAY_COL_WIDTH), 0);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => goTo(addDays(windowStart, -7))}
+          disabled={!canGoEarlier(windowStart, scheduleMinDate)}
+          className="flex h-9 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-3 text-sm font-medium text-text-primary disabled:opacity-40"
+        >
+          &larr; Previous week
+        </button>
+        <button
+          type="button"
+          onClick={() => goTo(defaultWindowStart(new Date(`${today}T00:00:00`)))}
+          className="flex h-9 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-3 text-sm font-medium text-text-primary"
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          onClick={() => goTo(addDays(windowStart, 7))}
+          disabled={!canGoLater(windowStart, scheduleMaxDate)}
+          className="flex h-9 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-3 text-sm font-medium text-text-primary disabled:opacity-40"
+        >
+          Next week &rarr;
+        </button>
+        <span className="text-sm font-medium text-text-primary">
+          {formatWindowLabel(windowStart)}
+        </span>
+      </div>
+
+      <div
+        ref={containerRef}
+        className="max-h-[560px] overflow-auto rounded-xl border border-card-border bg-card-bg"
+      >
+        <table className="border-collapse text-sm" style={{ tableLayout: "fixed", width: tableWidth }}>
+          <colgroup>
+            <col style={{ width: LABEL_COL_WIDTH }} />
+            {columns.map((column) => (
+              <col
+                key={column.dateStr}
+                style={{ width: column.isWeekend ? WEEKEND_COL_WIDTH : WEEKDAY_COL_WIDTH }}
+              />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              <th
+                className="sticky left-0 z-30 border-b border-card-border bg-card-bg"
+                style={{ top: 0, height: HEADER_ROW_HEIGHT }}
+              />
+              {columns.map((column) => (
+                <th
+                  key={column.dateStr}
+                  className="sticky z-20 border-b border-card-border bg-card-bg text-left text-[11px] font-medium text-text-faint"
+                  style={{ top: 0, height: HEADER_ROW_HEIGHT }}
+                >
+                  {column.monthChanged && column.month}
+                </th>
+              ))}
+            </tr>
+            <tr>
+              <th
+                className="sticky left-0 z-30 border-b border-card-border bg-card-bg"
+                style={{ top: HEADER_ROW_HEIGHT, height: HEADER_ROW_HEIGHT }}
+              />
+              {columns.map((column) => (
+                <th
+                  key={column.dateStr}
+                  className={`sticky z-20 border-b border-card-border text-center text-[11px] font-medium ${
+                    column.isToday
+                      ? "bg-primary text-white"
+                      : column.isWeekend
+                        ? "bg-page-bg text-text-faint"
+                        : "bg-card-bg text-text-secondary"
+                  }`}
+                  style={{ top: HEADER_ROW_HEIGHT, height: HEADER_ROW_HEIGHT }}
+                >
+                  {column.weekday[0]} {column.day}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              if (row.kind === "department") {
+                return (
+                  <tr key={row.key}>
+                    <td
+                      className="sticky left-0 z-10 border-b border-card-border bg-page-bg px-2 py-1 text-xs font-semibold text-text-primary"
+                      colSpan={1}
+                    >
+                      {row.department}
+                    </td>
+                    <td
+                      className="border-b border-card-border bg-page-bg"
+                      colSpan={columns.length}
+                    />
+                  </tr>
+                );
+              }
+
+              const isNotes = row.type === "notes";
+
+              return (
+                <tr key={row.key}>
+                  <td className="sticky left-0 z-10 border-b border-card-border bg-card-bg px-2 py-1">
+                    <span
+                      className={
+                        isNotes
+                          ? "pl-3 text-[11px] italic text-text-faint"
+                          : "text-xs font-medium text-text-primary"
+                      }
+                    >
+                      {isNotes ? "notes due" : row.milestone}
+                    </span>
+                  </td>
+                  {columns.map((column) => {
+                    const cellItems = getCellItems(
+                      cellIndex,
+                      row.department,
+                      row.milestone,
+                      row.type,
+                      column.dateStr
+                    );
+
+                    return (
+                      <td
+                        key={column.dateStr}
+                        className={`border-b border-card-border px-0.5 py-0.5 align-middle ${
+                          column.isWeekend ? "bg-page-bg/60" : ""
+                        }`}
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          {cellItems.map((item) => {
+                            const key = `${item.episode}|${item.department}|${item.milestone}|${item.type}|${item.due_date}`;
+                            return (
+                              <EpisodeChip
+                                key={key}
+                                item={item}
+                                isOpen={openKey === key}
+                                onToggle={() => setOpenKey((current) => (current === key ? null : key))}
+                              />
+                            );
+                          })}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

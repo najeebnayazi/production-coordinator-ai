@@ -5,9 +5,11 @@ import {
   insertScheduleImport,
   getLatestScheduleImport,
   getScheduleItemsForImport,
+  getScheduleChangesForImport,
 } from "@/lib/db";
 import { stripChartsAndDrawings } from "@/lib/xlsxSanitize";
 import { parseMasterSchedule } from "@/lib/scheduleSheet";
+import { diffScheduleItems } from "@/lib/scheduleChanges";
 
 const SHEET_NAME = "Master Schedule";
 
@@ -72,12 +74,27 @@ export async function POST(request) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
 
-    const importId = insertScheduleImport(file.name, items);
+    // The current latest import, read before inserting the new one, is the
+    // "previous" version to diff against. A first-ever import has nothing
+    // to compare with, so it creates no changes.
+    const previousImport = getLatestScheduleImport();
+    const previousItems = previousImport
+      ? getScheduleItemsForImport(previousImport.id)
+      : [];
+    // getScheduleItemsForImport() returns DB rows shaped with due_date
+    // (snake_case); parseMasterSchedule() returns dueDate (camelCase) —
+    // normalize the new items to the same shape before diffing.
+    const newItemsForDiff = items.map((item) => ({ ...item, due_date: item.dueDate }));
+    const changes = previousImport ? diffScheduleItems(previousItems, newItemsForDiff) : [];
+
+    const importId = insertScheduleImport(file.name, items, changes);
     const importInfo = getLatestScheduleImport();
 
     return NextResponse.json({
       importInfo,
       items: getScheduleItemsForImport(importId),
+      changes: getScheduleChangesForImport(importId),
+      hadPreviousImport: previousImport !== null,
     });
   } catch (error) {
     return NextResponse.json(

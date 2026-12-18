@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { isVercel, getLatestScheduleImport } from "@/lib/db";
+import { isVercel, getLatestScheduleImport, getUnseenScheduleChanges } from "@/lib/db";
+import { getToday, getTodayDateString } from "@/lib/today";
+import DashboardScheduleChanges from "@/components/dashboard-schedule-changes";
 
 // Reads live data (today's date, whether a schedule exists) on every
 // request — never statically cached from build time.
 export const instant = false;
 
 function formatToday() {
-  const now = new Date();
+  const now = getToday();
   const weekday = now.toLocaleDateString("en-GB", { weekday: "long" });
   const dayMonth = now.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
   return `${weekday}, ${dayMonth}`;
@@ -34,6 +36,7 @@ export default async function DashboardPage() {
   }
 
   const hasSchedule = Boolean(getLatestScheduleImport());
+  const unseenChanges = getUnseenScheduleChanges();
 
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
@@ -59,7 +62,7 @@ export default async function DashboardPage() {
 
         <div className="flex flex-col gap-6">
           <DashboardCard title="Today's meetings" emptyText="No meetings scheduled today." />
-          <DashboardCard title="Schedule changes" emptyText="No schedule changes yet." />
+          <DashboardScheduleChanges initialChanges={unseenChanges} today={getTodayDateString()} />
         </div>
       </div>
     </div>

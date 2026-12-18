@@ -1,20 +1,24 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { groupScheduleChanges, sortByNearestDate } from "@/lib/scheduleChanges";
+import ScheduleChangeLine from "@/components/schedule-change-line";
+import ScheduleGrid from "@/components/schedule-grid";
 
-function capitalize(text) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-export default function ScheduleWorkspace({ initialImportInfo, initialItems }) {
+export default function ScheduleWorkspace({
+  initialImportInfo,
+  initialItems,
+  initialChanges,
+  initialHadPreviousImport,
+  today,
+}) {
   const [importInfo, setImportInfo] = useState(initialImportInfo);
   const [items, setItems] = useState(initialItems);
+  const [changes, setChanges] = useState(initialChanges);
+  const [hadPreviousImport, setHadPreviousImport] = useState(initialHadPreviousImport);
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
-
-  const [episodeFilter, setEpisodeFilter] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("");
 
   const fileInputRef = useRef(null);
 
@@ -41,6 +45,8 @@ export default function ScheduleWorkspace({ initialImportInfo, initialItems }) {
 
       setImportInfo(data.importInfo);
       setItems(data.items);
+      setChanges(data.changes);
+      setHadPreviousImport(data.hadPreviousImport);
     } catch (err) {
       setUploadError(err.message);
     } finally {
@@ -49,26 +55,7 @@ export default function ScheduleWorkspace({ initialImportInfo, initialItems }) {
     }
   }
 
-  const episodes = useMemo(
-    () => [...new Set(items.map((item) => item.episode))].sort(),
-    [items]
-  );
-  const departments = useMemo(
-    () => [...new Set(items.map((item) => item.department))].sort(),
-    [items]
-  );
-
-  const dateRange = useMemo(() => {
-    if (items.length === 0) return null;
-    const dates = items.map((item) => item.due_date).sort();
-    return { start: dates[0], end: dates[dates.length - 1] };
-  }, [items]);
-
-  const filteredItems = items.filter(
-    (item) =>
-      (!episodeFilter || item.episode === episodeFilter) &&
-      (!departmentFilter || item.department === departmentFilter)
-  );
+  const groupedChanges = useMemo(() => sortByNearestDate(groupScheduleChanges(changes)), [changes]);
 
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
@@ -123,78 +110,27 @@ export default function ScheduleWorkspace({ initialImportInfo, initialItems }) {
         </div>
       )}
 
-      {importInfo && (
-        <>
-          <div className="flex flex-col gap-1 rounded-xl border border-card-border bg-card-bg p-5">
-            <p className="text-sm text-text-primary">
-              {items.length} deadline{items.length === 1 ? "" : "s"} across {episodes.length}{" "}
-              episode{episodes.length === 1 ? "" : "s"}
-              {dateRange && (
-                <>
-                  , {dateRange.start} to {dateRange.end}
-                </>
-              )}
-              .
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              value={episodeFilter}
-              onChange={(event) => setEpisodeFilter(event.target.value)}
-              className="h-9 rounded-lg border border-secondary-border px-3 text-sm text-text-primary"
-            >
-              <option value="">All episodes</option>
-              {episodes.map((episode) => (
-                <option key={episode} value={episode}>
-                  {episode}
-                </option>
+      {importInfo && hadPreviousImport && (
+        <div className="flex flex-col gap-1 rounded-xl border border-card-border bg-card-bg p-5">
+          <p className="text-sm text-text-primary">
+            Updated {importInfo.imported_at.slice(0, 10)} &middot; {groupedChanges.length} change
+            {groupedChanges.length === 1 ? "" : "s"} since the previous version.
+          </p>
+          {groupedChanges.length > 0 && (
+            <div className="mt-2 flex flex-col divide-y divide-card-border">
+              {groupedChanges.map((change) => (
+                <ScheduleChangeLine
+                  key={change.changeIds.join("-")}
+                  change={change}
+                  today={today}
+                />
               ))}
-            </select>
-
-            <select
-              value={departmentFilter}
-              onChange={(event) => setDepartmentFilter(event.target.value)}
-              className="h-9 rounded-lg border border-secondary-border px-3 text-sm text-text-primary"
-            >
-              <option value="">All departments</option>
-              {departments.map((department) => (
-                <option key={department} value={department}>
-                  {department}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="overflow-x-auto rounded-xl border border-card-border bg-card-bg">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead>
-                <tr className="border-b border-card-border text-left text-text-secondary">
-                  <th className="px-4 py-3 font-medium">Episode</th>
-                  <th className="px-4 py-3 font-medium">Department</th>
-                  <th className="px-4 py-3 font-medium">Milestone</th>
-                  <th className="px-4 py-3 font-medium">Type</th>
-                  <th className="px-4 py-3 font-medium">Due date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.map((item, index) => (
-                  <tr
-                    key={`${item.episode}-${item.department}-${item.milestone}-${item.type}-${item.due_date}-${index}`}
-                    className="border-b border-card-border last:border-b-0"
-                  >
-                    <td className="px-4 py-2 text-text-primary">{item.episode}</td>
-                    <td className="px-4 py-2 text-text-primary">{item.department}</td>
-                    <td className="px-4 py-2 text-text-primary">{item.milestone}</td>
-                    <td className="px-4 py-2 text-text-secondary">{capitalize(item.type)}</td>
-                    <td className="px-4 py-2 text-text-secondary">{item.due_date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+            </div>
+          )}
+        </div>
       )}
+
+      {importInfo && <ScheduleGrid items={items} today={today} />}
     </div>
   );
 }
