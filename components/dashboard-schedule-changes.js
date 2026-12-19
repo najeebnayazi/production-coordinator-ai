@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { groupScheduleChanges, sortByNearestDate } from "@/lib/scheduleChanges";
+import { groupScheduleChanges, sortByNearestDate, isPastChange } from "@/lib/scheduleChanges";
 import ScheduleChangeLine from "@/components/schedule-change-line";
 
 export default function DashboardScheduleChanges({ initialChanges, today }) {
@@ -9,8 +9,11 @@ export default function DashboardScheduleChanges({ initialChanges, today }) {
   const [pendingIds, setPendingIds] = useState(() => new Set());
 
   const groupedChanges = useMemo(
-    () => sortByNearestDate(groupScheduleChanges(changes)),
-    [changes]
+    () =>
+      sortByNearestDate(
+        groupScheduleChanges(changes.filter((change) => !isPastChange(change, today)))
+      ),
+    [changes, today]
   );
 
   async function markSeen(ids) {

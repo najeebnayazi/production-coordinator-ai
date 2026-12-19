@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SHOW_CODE } from "@/lib/constants";
+import { formatShortDate } from "@/lib/scheduleChanges";
 
 const STORAGE_KEY = "sidebar-collapsed";
 
@@ -76,6 +77,10 @@ export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
 
+  const [demoDate, setDemoDate] = useState(null);
+  const [pendingDate, setPendingDate] = useState("");
+  const [demoDateBusy, setDemoDateBusy] = useState(false);
+
   useEffect(() => {
     // localStorage doesn't exist during SSR, so the collapsed state can only
     // be known after mount — there's no render-time alternative here.
@@ -86,6 +91,16 @@ export default function Sidebar() {
       // localStorage unavailable (private browsing, disabled, etc.) — default expanded.
     }
     setReady(true);
+
+    fetch("/api/settings/demo-date")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.demoDate) {
+          setDemoDate(data.demoDate);
+          setPendingDate(data.demoDate);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   function toggleCollapsed() {
@@ -98,6 +113,38 @@ export default function Sidebar() {
       }
       return next;
     });
+  }
+
+  async function handleSetDemoDate() {
+    if (!pendingDate) return;
+    setDemoDateBusy(true);
+    try {
+      const res = await fetch("/api/settings/demo-date", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: pendingDate }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDemoDate(data.demoDate);
+        window.location.reload();
+      }
+    } finally {
+      setDemoDateBusy(false);
+    }
+  }
+
+  async function handleClearDemoDate() {
+    setDemoDateBusy(true);
+    try {
+      const res = await fetch("/api/settings/demo-date", { method: "DELETE" });
+      if (res.ok) {
+        setDemoDate(null);
+        window.location.reload();
+      }
+    } finally {
+      setDemoDateBusy(false);
+    }
   }
 
   return (
@@ -142,6 +189,42 @@ export default function Sidebar() {
           );
         })}
       </nav>
+
+      {!collapsed && (
+        <div className="flex flex-col gap-1.5 border-t border-card-border p-2">
+          {demoDate && (
+            <span className="inline-flex w-fit items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+              Demo date: {formatShortDate(demoDate)}
+            </span>
+          )}
+          <div className="flex items-center gap-1.5">
+            <input
+              type="date"
+              value={pendingDate}
+              onChange={(event) => setPendingDate(event.target.value)}
+              className="h-7 flex-1 rounded border border-secondary-border px-1.5 text-xs text-text-primary"
+            />
+            <button
+              type="button"
+              onClick={handleSetDemoDate}
+              disabled={demoDateBusy || !pendingDate}
+              className="h-7 shrink-0 rounded border border-secondary-border px-2 text-xs font-medium text-text-primary disabled:opacity-50"
+            >
+              Set
+            </button>
+          </div>
+          {demoDate && (
+            <button
+              type="button"
+              onClick={handleClearDemoDate}
+              disabled={demoDateBusy}
+              className="self-start text-xs text-text-faint hover:text-text-primary disabled:opacity-50"
+            >
+              Clear demo date
+            </button>
+          )}
+        </div>
+      )}
 
       <button
         type="button"

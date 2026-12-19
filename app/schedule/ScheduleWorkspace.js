@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { groupScheduleChanges, sortByNearestDate } from "@/lib/scheduleChanges";
+import { groupScheduleChanges, sortByNearestDate, formatShortDate } from "@/lib/scheduleChanges";
+import { buildDoneSet, isItemDone } from "@/lib/scheduleStatus";
 import ScheduleChangeLine from "@/components/schedule-change-line";
 import ScheduleGrid from "@/components/schedule-grid";
 
@@ -10,17 +11,66 @@ export default function ScheduleWorkspace({
   initialItems,
   initialChanges,
   initialHadPreviousImport,
+  initialDoneRows,
   today,
 }) {
   const [importInfo, setImportInfo] = useState(initialImportInfo);
   const [items, setItems] = useState(initialItems);
   const [changes, setChanges] = useState(initialChanges);
   const [hadPreviousImport, setHadPreviousImport] = useState(initialHadPreviousImport);
+  const [doneRows, setDoneRows] = useState(initialDoneRows);
+  const [markingAllDone, setMarkingAllDone] = useState(false);
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
 
   const fileInputRef = useRef(null);
+
+  const doneSet = useMemo(() => buildDoneSet(doneRows), [doneRows]);
+
+  async function handleToggleDone(item, done) {
+    const res = await fetch("/api/schedule/done", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        episode: item.episode,
+        department: item.department,
+        milestone: item.milestone,
+        type: item.type,
+        done,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) setDoneRows(data.done);
+  }
+
+  async function handleMarkAllBeforeToday() {
+    const count = items.filter(
+      (item) => item.due_date < today && !isItemDone(doneSet, item)
+    ).length;
+
+    if (count === 0) {
+      window.alert("Nothing to mark — everything before today is already done.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Mark ${count} deadline${count === 1 ? "" : "s"} before ${formatShortDate(today)} as done?`
+      )
+    ) {
+      return;
+    }
+
+    setMarkingAllDone(true);
+    try {
+      const res = await fetch("/api/schedule/done/mark-all-before", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) setDoneRows(data.done);
+    } finally {
+      setMarkingAllDone(false);
+    }
+  }
 
   async function handleFileChosen(event) {
     const file = event.target.files?.[0];
@@ -47,6 +97,7 @@ export default function ScheduleWorkspace({
       setItems(data.items);
       setChanges(data.changes);
       setHadPreviousImport(data.hadPreviousImport);
+      setDoneRows(data.done);
     } catch (err) {
       setUploadError(err.message);
     } finally {
@@ -75,6 +126,14 @@ export default function ScheduleWorkspace({
             <p className="text-sm text-text-secondary">
               Last updated {importInfo.imported_at} &middot; {importInfo.file_name}
             </p>
+            <button
+              type="button"
+              onClick={handleMarkAllBeforeToday}
+              disabled={markingAllDone}
+              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary disabled:opacity-50"
+            >
+              Mark everything before {formatShortDate(today)} as done
+            </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -130,7 +189,14 @@ export default function ScheduleWorkspace({
         </div>
       )}
 
-      {importInfo && <ScheduleGrid items={items} today={today} />}
+      {importInfo && (
+        <ScheduleGrid
+          items={items}
+          today={today}
+          doneRows={doneRows}
+          onToggleDone={handleToggleDone}
+        />
+      )}
     </div>
   );
 }

@@ -6,10 +6,14 @@ import {
   getLatestScheduleImport,
   getScheduleItemsForImport,
   getScheduleChangesForImport,
+  getScheduleDoneMap,
+  bulkMarkScheduleDone,
 } from "@/lib/db";
 import { stripChartsAndDrawings } from "@/lib/xlsxSanitize";
 import { parseMasterSchedule } from "@/lib/scheduleSheet";
 import { diffScheduleItems } from "@/lib/scheduleChanges";
+import { mondayOf, toDateString } from "@/lib/scheduleGrid";
+import { getToday } from "@/lib/today";
 
 const SHEET_NAME = "Master Schedule";
 
@@ -90,11 +94,33 @@ export async function POST(request) {
     const importId = insertScheduleImport(file.name, items, changes);
     const importInfo = getLatestScheduleImport();
 
+    // First import ever: auto-mark everything before Monday of the current
+    // week as done, so the dashboard doesn't open flooded with historical
+    // backlog. Updates (every later import) never auto-mark anything.
+    let autoMarkedCount = 0;
+    if (!previousImport) {
+      const mondayStr = toDateString(mondayOf(getToday()));
+      const toAutoMark = items
+        .filter((item) => item.dueDate < mondayStr)
+        .map((item) => ({
+          episode: item.episode,
+          department: item.department,
+          milestone: item.milestone,
+          type: item.type,
+        }));
+      if (toAutoMark.length > 0) {
+        bulkMarkScheduleDone(toAutoMark);
+        autoMarkedCount = toAutoMark.length;
+      }
+    }
+
     return NextResponse.json({
       importInfo,
       items: getScheduleItemsForImport(importId),
       changes: getScheduleChangesForImport(importId),
       hadPreviousImport: previousImport !== null,
+      autoMarkedCount,
+      done: getScheduleDoneMap(),
     });
   } catch (error) {
     return NextResponse.json(

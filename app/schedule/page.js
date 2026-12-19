@@ -5,6 +5,7 @@ import {
   getScheduleItemsForImport,
   getScheduleChangesForImport,
   getPreviousScheduleImport,
+  getScheduleDoneMap,
 } from "@/lib/db";
 import { getTodayDateString } from "@/lib/today";
 import ScheduleWorkspace from "./ScheduleWorkspace";
@@ -27,6 +28,7 @@ export default async function SchedulePage() {
   const items = importInfo ? getScheduleItemsForImport(importInfo.id) : [];
   const changes = importInfo ? getScheduleChangesForImport(importInfo.id) : [];
   const hadPreviousImport = importInfo ? getPreviousScheduleImport(importInfo.id) !== null : false;
+  const doneRows = getScheduleDoneMap();
 
   return (
     <ScheduleWorkspace
@@ -34,6 +36,7 @@ export default async function SchedulePage() {
       initialItems={items}
       initialChanges={changes}
       initialHadPreviousImport={hadPreviousImport}
+      initialDoneRows={doneRows}
       today={getTodayDateString()}
     />
   );

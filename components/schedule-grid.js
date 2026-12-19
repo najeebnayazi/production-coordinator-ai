@@ -15,6 +15,7 @@ import {
   indexItemsByCell,
   scheduleDateRange,
 } from "@/lib/scheduleGrid";
+import { buildDoneSet, deadlineStatus } from "@/lib/scheduleStatus";
 
 const LABEL_COL_WIDTH = 140;
 const WEEKDAY_COL_WIDTH = 28;
@@ -30,23 +31,36 @@ function formatCellDate(dateStr) {
   return date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
-function EpisodeChip({ item, isOpen, onToggle }) {
+function EpisodeChip({ item, status, isOpen, onToggle, onToggleDone }) {
   const color = DEPARTMENT_COLORS[item.department] ?? "#5F5E5A";
   const isNotes = item.type === "notes";
+  const isDone = status === "done";
+  const isLate = status === "late";
+
+  const doneLabel = item.type === "notes" ? "Notes in" : "Delivered";
 
   return (
     <div className="relative">
       <button
         type="button"
         onClick={onToggle}
-        className="flex h-5 w-full items-center justify-center rounded text-[11px] font-medium"
-        style={
-          isNotes
+        className="relative flex h-5 w-full items-center justify-center rounded text-[11px] font-medium"
+        style={{
+          ...(isNotes
             ? { border: `1px solid ${color}`, color }
-            : { backgroundColor: `${color}1A`, color }
-        }
+            : { backgroundColor: `${color}1A`, color }),
+          ...(isLate ? { boxShadow: "0 0 0 1.5px #dc2626" } : {}),
+        }}
       >
         {episodeNumber(item.episode)}
+        {isDone && (
+          <span
+            className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#1F5E2A] text-[7px] leading-none text-white"
+            aria-hidden="true"
+          >
+            &#10003;
+          </span>
+        )}
       </button>
 
       {isOpen && (
@@ -60,13 +74,20 @@ function EpisodeChip({ item, isOpen, onToggle }) {
           <p className="mt-1 text-xs font-medium text-text-primary">
             {formatCellDate(item.due_date)}
           </p>
+          <button
+            type="button"
+            onClick={() => onToggleDone(item, !isDone)}
+            className="mt-2 flex h-7 w-full items-center justify-center rounded-lg bg-primary text-xs font-medium text-white"
+          >
+            {isDone ? "Undo" : doneLabel}
+          </button>
         </div>
       )}
     </div>
   );
 }
 
-export default function ScheduleGrid({ items, today }) {
+export default function ScheduleGrid({ items, today, doneRows = [], onToggleDone }) {
   const [windowStart, setWindowStart] = useState(() => defaultWindowStart(new Date(`${today}T00:00:00`)));
   const [openKey, setOpenKey] = useState(null);
   const containerRef = useRef(null);
@@ -89,6 +110,7 @@ export default function ScheduleGrid({ items, today }) {
   const columns = useMemo(() => buildGridColumns(windowStart, today), [windowStart, today]);
   const rows = useMemo(() => buildGridRows(items), [items]);
   const cellIndex = useMemo(() => indexItemsByCell(items), [items]);
+  const doneSet = useMemo(() => buildDoneSet(doneRows), [doneRows]);
 
   function goTo(nextStart) {
     setWindowStart(clampWindowStart(nextStart, scheduleMinDate, scheduleMaxDate));
@@ -235,12 +257,18 @@ export default function ScheduleGrid({ items, today }) {
                         <div className="flex flex-col gap-0.5">
                           {cellItems.map((item) => {
                             const key = `${item.episode}|${item.department}|${item.milestone}|${item.type}|${item.due_date}`;
+                            const status = deadlineStatus(item, doneSet, today);
                             return (
                               <EpisodeChip
                                 key={key}
                                 item={item}
+                                status={status}
                                 isOpen={openKey === key}
                                 onToggle={() => setOpenKey((current) => (current === key ? null : key))}
+                                onToggleDone={(it, done) => {
+                                  onToggleDone?.(it, done);
+                                  setOpenKey(null);
+                                }}
                               />
                             );
                           })}
