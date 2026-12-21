@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { formatUpdatesText } from "@/lib/dashboardSections";
 import { formatShortDate } from "@/lib/scheduleChanges";
+import { meetingKey, formatMeetingWhen } from "@/lib/notesReviewCall";
 
 function keyOf(item) {
   return `${item.episode}|${item.department}|${item.milestone}|${item.type}`;
@@ -40,18 +41,43 @@ function OpenRow({ item, onMarkDone, pending }) {
   );
 }
 
-function TodayRow({ item, onMarkDone, pending }) {
+function TodayRow({ item, onMarkDone, pending, meeting, onSetUpCall }) {
   return (
     <div className="flex items-center justify-between gap-3 px-3 py-1.5">
       <p className="text-sm text-text-secondary">{itemLabel(item)}</p>
-      <button
-        type="button"
-        onClick={() => onMarkDone(item)}
-        disabled={pending}
-        className="flex h-7 shrink-0 items-center justify-center rounded-lg bg-primary px-3 text-xs font-medium text-white disabled:opacity-50"
-      >
-        {doneButtonLabel(item)}
-      </button>
+      <div className="flex shrink-0 items-center gap-2">
+        {item.type === "notes" &&
+          (meeting ? (
+            <span className="flex items-center gap-2 text-xs">
+              <span className="text-text-secondary">
+                Call set up · {formatMeetingWhen(meeting.start)}
+              </span>
+              <button
+                type="button"
+                onClick={() => onSetUpCall(item)}
+                className="font-medium text-primary hover:underline"
+              >
+                Edit
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onSetUpCall(item)}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              Set up call
+            </button>
+          ))}
+        <button
+          type="button"
+          onClick={() => onMarkDone(item)}
+          disabled={pending}
+          className="flex h-7 shrink-0 items-center justify-center rounded-lg bg-primary px-3 text-xs font-medium text-white disabled:opacity-50"
+        >
+          {doneButtonLabel(item)}
+        </button>
+      </div>
     </div>
   );
 }
@@ -77,6 +103,8 @@ export default function DashboardUpdates({
   initialLastSevenDone,
   initialTodayItems,
   nextSevenDays,
+  meetingsByKey,
+  onSetUpCall,
 }) {
   const [lastSevenOpen, setLastSevenOpen] = useState(initialLastSevenOpen);
   const [lastSevenDone, setLastSevenDone] = useState(initialLastSevenDone);
@@ -203,6 +231,8 @@ export default function DashboardUpdates({
                     item={item}
                     onMarkDone={(it) => handleMarkDone(it, "today")}
                     pending={pendingKeys.has(keyOf(item))}
+                    meeting={meetingsByKey.get(meetingKey({ ...item, type: "notes_review" }))}
+                    onSetUpCall={onSetUpCall}
                   />
                 ))}
               </div>

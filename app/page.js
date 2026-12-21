@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import {
   isVercel,
@@ -6,12 +5,14 @@ import {
   getScheduleItemsForImport,
   getUnseenScheduleChanges,
   getScheduleDoneMap,
+  getMeetingsMap,
+  findReviewSession,
 } from "@/lib/db";
 import { getToday, getTodayDateString } from "@/lib/today";
-import { formatShortDate } from "@/lib/scheduleChanges";
 import { buildUpdates, buildPrepItems } from "@/lib/dashboardSections";
-import DashboardScheduleChanges from "@/components/dashboard-schedule-changes";
-import DashboardUpdates from "@/components/dashboard-updates";
+import { parsePassNumber } from "@/lib/notesReviewCall";
+import { SHOW_CODE } from "@/lib/constants";
+import DashboardMain from "@/components/dashboard-main";
 
 // Reads live data (today's date, whether a schedule exists) on every
 // request — never statically cached from build time.
@@ -23,13 +24,23 @@ function formatToday(today) {
   return `${weekday}, ${dayMonth}`;
 }
 
-function DashboardCard({ title, emptyText }) {
-  return (
-    <div className="flex flex-col gap-2 rounded-xl border border-card-border bg-card-bg p-5">
-      <p className="font-semibold text-text-primary">{title}</p>
-      <p className="text-sm text-text-secondary">{emptyText}</p>
-    </div>
-  );
+// Attaches the matching review session's id (so the dialog's agenda can
+// link to it) to every notes item — null when the milestone has no
+// numbered pass ("Blocking", "Final", ...) or no session exists yet.
+function withReviewSessionId(item) {
+  if (item.type !== "notes") return item;
+
+  const passNumber = parsePassNumber(item.milestone);
+  if (passNumber === null) return { ...item, reviewSessionId: null };
+
+  const session = findReviewSession({
+    showCode: SHOW_CODE,
+    episodeCode: item.episode.split("_").pop(),
+    department: item.department,
+    passNumber,
+  });
+
+  return { ...item, reviewSessionId: session ? session.id : null };
 }
 
 export default async function DashboardPage() {
@@ -53,56 +64,21 @@ export default async function DashboardPage() {
   const todayDateStr = getTodayDateString();
 
   const updates = buildUpdates(items, doneRows, today);
-  const prepItems = buildPrepItems(items, today);
+  const prepItems = buildPrepItems(items, today).map(withReviewSessionId);
+  const todayItems = updates.todayItems.map(withReviewSessionId);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
-      {!hasSchedule && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-card-border bg-card-bg p-4">
-          <p className="text-sm text-text-primary">
-            Upload the master schedule to fill your dashboard.
-          </p>
-          <Link href="/schedule" className="text-sm font-medium text-primary hover:underline">
-            Master Schedule
-          </Link>
-        </div>
-      )}
-
-      <h1 className="text-2xl font-semibold text-text-primary">{formatToday(today)}</h1>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="flex flex-col gap-6 lg:col-span-2">
-          <DashboardUpdates
-            initialLastSevenOpen={updates.lastSevenOpen}
-            initialLastSevenDone={updates.lastSevenDone}
-            initialTodayItems={updates.todayItems}
-            nextSevenDays={updates.nextSevenDays}
-          />
-          <div className="flex flex-col gap-2 rounded-xl border border-card-border bg-card-bg p-5">
-            <p className="font-semibold text-text-primary">Prep</p>
-            {prepItems.length === 0 ? (
-              <p className="text-sm text-text-secondary">Nothing to prep yet.</p>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {prepItems.map((item) => (
-                  <li
-                    key={`${item.episode}|${item.department}|${item.milestone}|${item.type}`}
-                    className="text-sm text-text-secondary"
-                  >
-                    {item.episode} {item.department} {item.milestone} notes due{" "}
-                    {formatShortDate(item.due_date)}, set up the notes review call
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <DashboardCard title="Today's meetings" emptyText="No meetings scheduled today." />
-          <DashboardScheduleChanges initialChanges={unseenChanges} today={todayDateStr} />
-        </div>
-      </div>
-    </div>
+    <DashboardMain
+      hasSchedule={hasSchedule}
+      todayLabel={formatToday(today)}
+      todayDateStr={todayDateStr}
+      initialLastSevenOpen={updates.lastSevenOpen}
+      initialLastSevenDone={updates.lastSevenDone}
+      initialTodayItems={todayItems}
+      nextSevenDays={updates.nextSevenDays}
+      prepItems={prepItems}
+      initialMeetings={getMeetingsMap()}
+      unseenChanges={unseenChanges}
+    />
   );
 }

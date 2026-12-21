@@ -1,0 +1,162 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { formatShortDate } from "@/lib/scheduleChanges";
+import { meetingKey, formatMeetingWhen } from "@/lib/notesReviewCall";
+import DashboardScheduleChanges from "@/components/dashboard-schedule-changes";
+import DashboardUpdates from "@/components/dashboard-updates";
+import NotesReviewCallDialog from "@/components/notes-review-call-dialog";
+
+function prepItemKey(item) {
+  return meetingKey({ ...item, type: "notes_review" });
+}
+
+function PrepRow({ item, meeting, onSetUpCall }) {
+  return (
+    <li className="flex items-center justify-between gap-3 text-sm text-text-secondary">
+      <span>
+        {item.episode} {item.department} {item.milestone} notes due{" "}
+        {formatShortDate(item.due_date)}
+      </span>
+      {meeting ? (
+        <span className="flex shrink-0 items-center gap-2 text-xs">
+          <span className="text-text-secondary">
+            Call set up · {formatMeetingWhen(meeting.start)}
+          </span>
+          <button
+            type="button"
+            onClick={() => onSetUpCall(item)}
+            className="font-medium text-primary hover:underline"
+          >
+            Edit
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onSetUpCall(item)}
+          className="shrink-0 text-xs font-medium text-primary hover:underline"
+        >
+          Set up call
+        </button>
+      )}
+    </li>
+  );
+}
+
+export default function DashboardMain({
+  hasSchedule,
+  todayLabel,
+  todayDateStr,
+  initialLastSevenOpen,
+  initialLastSevenDone,
+  initialTodayItems,
+  nextSevenDays,
+  prepItems,
+  initialMeetings,
+  unseenChanges,
+}) {
+  const [meetings, setMeetings] = useState(initialMeetings);
+  const [activeItem, setActiveItem] = useState(null);
+
+  const meetingsByKey = useMemo(() => {
+    const map = new Map();
+    for (const meeting of meetings) map.set(meetingKey(meeting), meeting);
+    return map;
+  }, [meetings]);
+
+  const todaysMeetings = useMemo(
+    () =>
+      meetings
+        .filter((meeting) => meeting.start.slice(0, 10) === todayDateStr)
+        .sort((a, b) => a.start.localeCompare(b.start)),
+    [meetings, todayDateStr]
+  );
+
+  function openCallDialog(item) {
+    setActiveItem(item);
+  }
+
+  const activeMeeting = activeItem
+    ? meetingsByKey.get(meetingKey({ ...activeItem, type: "notes_review" }))
+    : undefined;
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
+      {!hasSchedule && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-card-border bg-card-bg p-4">
+          <p className="text-sm text-text-primary">
+            Upload the master schedule to fill your dashboard.
+          </p>
+          <Link href="/schedule" className="text-sm font-medium text-primary hover:underline">
+            Master Schedule
+          </Link>
+        </div>
+      )}
+
+      <h1 className="text-2xl font-semibold text-text-primary">{todayLabel}</h1>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <DashboardUpdates
+            initialLastSevenOpen={initialLastSevenOpen}
+            initialLastSevenDone={initialLastSevenDone}
+            initialTodayItems={initialTodayItems}
+            nextSevenDays={nextSevenDays}
+            meetingsByKey={meetingsByKey}
+            onSetUpCall={openCallDialog}
+          />
+
+          <div className="flex flex-col gap-2 rounded-xl border border-card-border bg-card-bg p-5">
+            <p className="font-semibold text-text-primary">Prep</p>
+            {prepItems.length === 0 ? (
+              <p className="text-sm text-text-secondary">Nothing to prep yet.</p>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {prepItems.map((item) => (
+                  <PrepRow
+                    key={prepItemKey(item)}
+                    item={item}
+                    meeting={meetingsByKey.get(prepItemKey(item))}
+                    onSetUpCall={openCallDialog}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-2 rounded-xl border border-card-border bg-card-bg p-5">
+            <p className="font-semibold text-text-primary">Today&apos;s meetings</p>
+            {todaysMeetings.length === 0 ? (
+              <p className="text-sm text-text-secondary">No meetings scheduled today.</p>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {todaysMeetings.map((meeting) => (
+                  <li key={meetingKey(meeting)} className="text-sm text-text-secondary">
+                    {meeting.start.slice(11, 16)} &middot; {meeting.title} &middot;{" "}
+                    {meeting.attendees.length} attendee
+                    {meeting.attendees.length === 1 ? "" : "s"}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <DashboardScheduleChanges initialChanges={unseenChanges} today={todayDateStr} />
+        </div>
+      </div>
+
+      {activeItem && (
+        <NotesReviewCallDialog
+          key={prepItemKey(activeItem)}
+          item={activeItem}
+          existingMeeting={activeMeeting}
+          onRequestClose={() => setActiveItem(null)}
+          onSaved={setMeetings}
+        />
+      )}
+    </div>
+  );
+}
