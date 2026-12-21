@@ -3,8 +3,10 @@
 import { useMemo, useRef, useState } from "react";
 import { groupScheduleChanges, sortByNearestDate, formatShortDate } from "@/lib/scheduleChanges";
 import { buildDoneSet, isItemDone } from "@/lib/scheduleStatus";
+import { SCHEDULE_SHEET_URL } from "@/lib/constants";
 import ScheduleChangeLine from "@/components/schedule-change-line";
 import ScheduleGrid from "@/components/schedule-grid";
+import ScheduleStatusBoard from "@/components/schedule-status-board";
 
 export default function ScheduleWorkspace({
   initialImportInfo,
@@ -23,6 +25,15 @@ export default function ScheduleWorkspace({
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+
+  const [viewMode, setViewMode] = useState("grid");
+  const [episodeFilter, setEpisodeFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+
+  function handleSelectEpisode(episode) {
+    setEpisodeFilter(episode);
+    setViewMode("grid");
+  }
 
   const fileInputRef = useRef(null);
 
@@ -119,7 +130,17 @@ export default function ScheduleWorkspace({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-text-primary">Master Schedule</h1>
+        <div className="flex items-center gap-4">
+          <h1 className="text-2xl font-semibold text-text-primary">Master Schedule</h1>
+          <a
+            href={SCHEDULE_SHEET_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            Open full schedule in Google Sheets
+          </a>
+        </div>
 
         {importInfo && (
           <div className="flex items-center gap-3">
@@ -146,6 +167,28 @@ export default function ScheduleWorkspace({
         )}
       </div>
 
+      {importInfo && (
+        <div className="flex items-center gap-1 self-start rounded-lg border border-secondary-border bg-card-bg p-1">
+          {[
+            ["grid", "Grid"],
+            ["status", "Status"],
+          ].map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setViewMode(mode)}
+              className={`flex h-8 items-center justify-center rounded-md px-4 text-sm font-medium ${
+                viewMode === mode
+                  ? "bg-primary text-white"
+                  : "text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {uploadError && (
         <p className="rounded-lg border border-card-border bg-card-bg p-3 text-sm text-red-600">
           {uploadError}
@@ -169,7 +212,7 @@ export default function ScheduleWorkspace({
         </div>
       )}
 
-      {importInfo && hadPreviousImport && (
+      {importInfo && viewMode === "grid" && hadPreviousImport && (
         <div className="flex flex-col gap-1 rounded-xl border border-card-border bg-card-bg p-5">
           <p className="text-sm text-text-primary">
             Updated {importInfo.imported_at.slice(0, 10)} &middot; {groupedChanges.length} change
@@ -189,12 +232,26 @@ export default function ScheduleWorkspace({
         </div>
       )}
 
-      {importInfo && (
+      {importInfo && viewMode === "grid" && (
         <ScheduleGrid
           items={items}
           today={today}
           doneRows={doneRows}
           onToggleDone={handleToggleDone}
+          changes={changes}
+          episodeFilter={episodeFilter}
+          departmentFilter={departmentFilter}
+          onEpisodeFilterChange={setEpisodeFilter}
+          onDepartmentFilterChange={setDepartmentFilter}
+        />
+      )}
+
+      {importInfo && viewMode === "status" && (
+        <ScheduleStatusBoard
+          items={items}
+          doneRows={doneRows}
+          today={today}
+          onSelectEpisode={handleSelectEpisode}
         />
       )}
     </div>

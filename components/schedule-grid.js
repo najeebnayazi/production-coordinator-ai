@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEPARTMENT_COLORS } from "@/lib/constants";
+import { DEPARTMENTS, DEPARTMENT_COLORS } from "@/lib/constants";
 import {
   addDays,
   buildGridColumns,
@@ -16,6 +16,7 @@ import {
   scheduleDateRange,
 } from "@/lib/scheduleGrid";
 import { buildDoneSet, deadlineStatus } from "@/lib/scheduleStatus";
+import { formatShortDate } from "@/lib/scheduleChanges";
 
 const LABEL_COL_WIDTH = 140;
 const WEEKDAY_COL_WIDTH = 28;
@@ -31,7 +32,7 @@ function formatCellDate(dateStr) {
   return date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
-function EpisodeChip({ item, status, isOpen, onToggle, onToggleDone }) {
+function EpisodeChip({ item, status, isOpen, onToggle, onToggleDone, movedFrom, dimmed }) {
   const color = DEPARTMENT_COLORS[item.department] ?? "#5F5E5A";
   const isNotes = item.type === "notes";
   const isDone = status === "done";
@@ -40,7 +41,7 @@ function EpisodeChip({ item, status, isOpen, onToggle, onToggleDone }) {
   const doneLabel = item.type === "notes" ? "Notes in" : "Delivered";
 
   return (
-    <div className="relative">
+    <div className={`relative ${dimmed ? "opacity-30" : ""}`}>
       <button
         type="button"
         onClick={onToggle}
@@ -60,6 +61,13 @@ function EpisodeChip({ item, status, isOpen, onToggle, onToggleDone }) {
           >
             &#10003;
           </span>
+        )}
+        {movedFrom && (
+          <span
+            className="absolute -left-0.5 -top-0.5 h-2 w-2 rounded-full bg-blue-500"
+            title={`Moved from ${formatShortDate(movedFrom)}`}
+            aria-hidden="true"
+          />
         )}
       </button>
 
@@ -87,7 +95,17 @@ function EpisodeChip({ item, status, isOpen, onToggle, onToggleDone }) {
   );
 }
 
-export default function ScheduleGrid({ items, today, doneRows = [], onToggleDone }) {
+export default function ScheduleGrid({
+  items,
+  today,
+  doneRows = [],
+  onToggleDone,
+  changes = [],
+  episodeFilter = "",
+  departmentFilter = "",
+  onEpisodeFilterChange,
+  onDepartmentFilterChange,
+}) {
   const [windowStart, setWindowStart] = useState(() => defaultWindowStart(new Date(`${today}T00:00:00`)));
   const [openKey, setOpenKey] = useState(null);
   const containerRef = useRef(null);
@@ -111,6 +129,23 @@ export default function ScheduleGrid({ items, today, doneRows = [], onToggleDone
   const rows = useMemo(() => buildGridRows(items), [items]);
   const cellIndex = useMemo(() => indexItemsByCell(items), [items]);
   const doneSet = useMemo(() => buildDoneSet(doneRows), [doneRows]);
+
+  const episodeOptions = useMemo(
+    () => [...new Set(items.map((item) => item.episode))].sort(),
+    [items]
+  );
+
+  // Only "moved" changes have an old date to show — "added"/"removed"
+  // items already signal themselves by being absent from (or new to) the
+  // grid, so they get no dot.
+  const movedFromByItem = useMemo(() => {
+    const map = new Map();
+    for (const change of changes) {
+      if (change.change_type !== "moved") continue;
+      map.set(`${change.episode}|${change.department}|${change.milestone}|${change.type}`, change.old_date);
+    }
+    return map;
+  }, [changes]);
 
   function goTo(nextStart) {
     setWindowStart(clampWindowStart(nextStart, scheduleMinDate, scheduleMaxDate));
@@ -150,6 +185,31 @@ export default function ScheduleGrid({ items, today, doneRows = [], onToggleDone
         <span className="text-sm font-medium text-text-primary">
           {formatWindowLabel(windowStart)}
         </span>
+
+        <select
+          value={episodeFilter}
+          onChange={(e) => onEpisodeFilterChange?.(e.target.value)}
+          className="ml-auto h-9 rounded-lg border border-secondary-border bg-card-bg px-2 text-sm text-text-primary"
+        >
+          <option value="">All episodes</option>
+          {episodeOptions.map((episode) => (
+            <option key={episode} value={episode}>
+              {episode}
+            </option>
+          ))}
+        </select>
+        <select
+          value={departmentFilter}
+          onChange={(e) => onDepartmentFilterChange?.(e.target.value)}
+          className="h-9 rounded-lg border border-secondary-border bg-card-bg px-2 text-sm text-text-primary"
+        >
+          <option value="">All departments</option>
+          {DEPARTMENTS.map((department) => (
+            <option key={department} value={department}>
+              {department}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div
@@ -206,6 +266,8 @@ export default function ScheduleGrid({ items, today, doneRows = [], onToggleDone
           </thead>
           <tbody>
             {rows.map((row) => {
+              if (departmentFilter && row.department !== departmentFilter) return null;
+
               if (row.kind === "department") {
                 return (
                   <tr key={row.key}>
@@ -269,6 +331,10 @@ export default function ScheduleGrid({ items, today, doneRows = [], onToggleDone
                                   onToggleDone?.(it, done);
                                   setOpenKey(null);
                                 }}
+                                movedFrom={movedFromByItem.get(
+                                  `${item.episode}|${item.department}|${item.milestone}|${item.type}`
+                                )}
+                                dimmed={Boolean(episodeFilter) && item.episode !== episodeFilter}
                               />
                             );
                           })}

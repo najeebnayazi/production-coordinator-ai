@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "testing",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["DB_PATH=data/test.db", "npx", "next", "start", "-p", "3010"],
+      "port": 3010
     }
   ]
 }
