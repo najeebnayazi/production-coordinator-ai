@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isVercel, getReviewSessionById, upsertShotResponse } from "@/lib/db";
+import { isVercel, getReviewSessionById, upsertShotResponse, touchResponsesChanged } from "@/lib/db";
 
 // Saves (or, if blank, deletes) the response for one shot in this session.
 export async function PUT(request, { params }) {
@@ -30,7 +30,8 @@ export async function PUT(request, { params }) {
     }
 
     const updatedAt = upsertShotResponse(session.id, shotCode, responseText);
-    return NextResponse.json({ updatedAt, deleted: updatedAt === null });
+    const responsesChangedAt = touchResponsesChanged(session.id);
+    return NextResponse.json({ updatedAt, deleted: updatedAt === null, responsesChangedAt });
   } catch (error) {
     return NextResponse.json(
       { error: error.message ?? "Couldn't save that response." },

@@ -57,7 +57,19 @@ function ChevronIcon({ direction }) {
 }
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", Icon: DashboardIcon, isActive: (path) => path === "/" },
+  {
+    href: "/",
+    label: "Dashboard",
+    Icon: DashboardIcon,
+    isActive: (path) => path === "/",
+    // Both of these read live data on every request, but Next's
+    // client-side router cache can still serve a snapshot from before an
+    // edit made elsewhere (e.g. a response just saved on a session page)
+    // — neither disabling prefetch nor router.refresh() reliably
+    // invalidated it under Cache Components, so these two use a full
+    // page navigation instead, which always re-renders from current data.
+    hardNav: true,
+  },
   {
     href: "/notes",
     label: "Notes Review",
@@ -69,6 +81,7 @@ const NAV_ITEMS = [
     label: "Master Schedule",
     Icon: ScheduleIcon,
     isActive: (path) => path === "/schedule",
+    hardNav: true,
   },
 ];
 
@@ -167,24 +180,41 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 p-2">
-        {NAV_ITEMS.map(({ href, label, Icon, isActive }) => {
+        {NAV_ITEMS.map(({ href, label, Icon, isActive, hardNav }) => {
           const active = isActive(pathname);
-          return (
+          const className = `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+            collapsed ? "justify-center" : ""
+          } ${
+            active
+              ? "bg-primary text-white"
+              : "text-text-secondary hover:bg-page-bg hover:text-text-primary"
+          }`;
+          const content = (
+            <>
+              <Icon width={18} height={18} className="shrink-0" />
+              {!collapsed && label}
+            </>
+          );
+
+          return hardNav ? (
+            <a
+              key={href}
+              href={href}
+              title={collapsed ? label : undefined}
+              aria-current={active ? "page" : undefined}
+              className={className}
+            >
+              {content}
+            </a>
+          ) : (
             <Link
               key={href}
               href={href}
               title={collapsed ? label : undefined}
               aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
-                collapsed ? "justify-center" : ""
-              } ${
-                active
-                  ? "bg-primary text-white"
-                  : "text-text-secondary hover:bg-page-bg hover:text-text-primary"
-              }`}
+              className={className}
             >
-              <Icon width={18} height={18} className="shrink-0" />
-              {!collapsed && label}
+              {content}
             </Link>
           );
         })}

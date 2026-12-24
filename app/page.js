@@ -9,6 +9,7 @@ import {
   getAllSessionsSummary,
   getNotesForSession,
   getResponsesForSession,
+  getFollowupsForSession,
 } from "@/lib/db";
 import { getToday, getTodayDateString } from "@/lib/today";
 import { buildUpdates, buildPrepItems } from "@/lib/dashboardSections";
@@ -146,6 +147,45 @@ function buildSessionBasedPrepItems(sessionInfoMap, existingKeys, meetingKeys, i
   return extra;
 }
 
+// One group per reviewed session pass that still has something to show:
+// its "add notes to Flow" item (unless already done), a "Prepare
+// follow-ups" prompt (if never run), or its not-yet-done AI follow-ups
+// (if it has run). A group with nothing left to show is left out
+// entirely — Follow-ups only ever shows outstanding work.
+function buildFollowUpGroups() {
+  const sessions = getAllSessionsSummary().filter((session) => session.milestone);
+  const groups = [];
+
+  for (const session of sessions) {
+    if (session.note_count === 0) continue;
+
+    const notes = getNotesForSession(session.id);
+    const responses = getResponsesForSession(session.id);
+    const status = computeReviewStatus(notes, responses, session.reviewed_at);
+    if (status !== "reviewed") continue;
+
+    const followups = session.followups_prepared_at
+      ? getFollowupsForSession(session.id).filter((followup) => !followup.done_at)
+      : [];
+
+    const flowDone = Boolean(session.flow_added_at);
+    const followupsPrepared = Boolean(session.followups_prepared_at);
+    if (flowDone && followupsPrepared && followups.length === 0) continue;
+
+    groups.push({
+      sessionId: session.id,
+      episode: `${session.show_code}_${session.episode_code}`,
+      department: session.department,
+      milestone: session.milestone,
+      flowDone,
+      followupsPrepared,
+      followups,
+    });
+  }
+
+  return groups;
+}
+
 export default async function DashboardPage() {
   await connection();
 
@@ -211,6 +251,8 @@ export default async function DashboardPage() {
       return a.due_date.localeCompare(b.due_date);
     });
 
+  const followUpGroups = buildFollowUpGroups();
+
   return (
     <DashboardMain
       hasSchedule={hasSchedule}
@@ -222,6 +264,7 @@ export default async function DashboardPage() {
       initialTodayDone={todayDone}
       nextSevenDays={nextSevenDays}
       prepItems={prepItems}
+      initialFollowUpGroups={followUpGroups}
       initialMeetings={meetings}
       unseenChanges={unseenChanges}
     />
