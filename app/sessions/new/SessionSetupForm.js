@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SHOW_CODE, REVIEW_DEPARTMENTS } from "@/lib/constants";
 
-export default function SessionSetupForm() {
+export default function SessionSetupForm({ milestonesByDepartment }) {
   const router = useRouter();
 
   const [episodeCode, setEpisodeCode] = useState("");
   const [department, setDepartment] = useState("");
-  const [passNumber, setPassNumber] = useState("1");
+  const [milestone, setMilestone] = useState("");
 
   const [shotCount, setShotCount] = useState(null); // null = not checked yet
   const [shotCountLoading, setShotCountLoading] = useState(false);
@@ -110,7 +110,6 @@ export default function SessionSetupForm() {
 
   async function handleStart() {
     const trimmedEpisode = episodeCode.trim();
-    const parsedPass = Number(passNumber);
 
     setStartError("");
 
@@ -122,8 +121,8 @@ export default function SessionSetupForm() {
       setStartError("Choose a department.");
       return;
     }
-    if (!Number.isInteger(parsedPass) || parsedPass < 1) {
-      setStartError("Pass must be a whole number of 1 or more.");
+    if (!milestone) {
+      setStartError("Choose a milestone.");
       return;
     }
     if (!shotCount) {
@@ -141,7 +140,7 @@ export default function SessionSetupForm() {
           show_code: SHOW_CODE,
           episode_code: trimmedEpisode,
           department,
-          pass_number: parsedPass,
+          milestone,
         }),
       });
       const data = await res.json();
@@ -158,13 +157,8 @@ export default function SessionSetupForm() {
   }
 
   const trimmedEpisode = episodeCode.trim();
-  const canStart =
-    !!trimmedEpisode &&
-    !!department &&
-    Number.isInteger(Number(passNumber)) &&
-    Number(passNumber) >= 1 &&
-    !!shotCount &&
-    !starting;
+  const milestoneOptions = department ? milestonesByDepartment[department] ?? [] : [];
+  const canStart = !!trimmedEpisode && !!department && !!milestone && !!shotCount && !starting;
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-8 p-8">
@@ -197,7 +191,10 @@ export default function SessionSetupForm() {
           <span className="text-sm font-medium text-text-primary">Department</span>
           <select
             value={department}
-            onChange={(e) => setDepartment(e.target.value)}
+            onChange={(e) => {
+              setDepartment(e.target.value);
+              setMilestone("");
+            }}
             className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
           >
             <option value="">Choose a department</option>
@@ -210,15 +207,27 @@ export default function SessionSetupForm() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-sm font-medium text-text-primary">Pass</span>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            value={passNumber}
-            onChange={(e) => setPassNumber(e.target.value)}
-            className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary"
-          />
+          <span className="text-sm font-medium text-text-primary">Milestone</span>
+          <select
+            value={milestone}
+            onChange={(e) => setMilestone(e.target.value)}
+            disabled={!department}
+            className="h-10 rounded-lg border border-secondary-border px-3 text-text-primary disabled:opacity-50"
+          >
+            <option value="">
+              {department ? "Choose a milestone" : "Choose a department first"}
+            </option>
+            {milestoneOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+          {department && milestoneOptions.length === 0 && (
+            <p className="text-xs text-red-600">
+              No notes deadlines for {department} in the latest schedule import.
+            </p>
+          )}
         </label>
       </div>
 

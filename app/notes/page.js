@@ -98,7 +98,7 @@ export default async function NotesReviewPage() {
                         href={`/sessions/${session.id}`}
                         className="text-primary hover:underline"
                       >
-                        {session.department} &middot; Pass {session.pass_number}
+                        {session.department} {session.milestone}
                       </Link>
                     </td>
                     <td className="px-4 py-2 text-text-primary">{session.note_count}</td>

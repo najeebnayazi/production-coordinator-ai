@@ -18,6 +18,23 @@ function doneVerb(item) {
   return item.type === "notes" ? "in" : "delivered";
 }
 
+// When a matching review session has notes, this replaces the plain
+// "delivered"/"notes in" wording with the note count and review status —
+// the schedule item and the session's state read as one line, never two.
+// Done items are grouped by when they happened, not their due date, so
+// the due date is no longer implied by the group — it's spelled out.
+function doneDisplayText(item) {
+  const base = item.reviewSession
+    ? `${itemLabel(item)} ${reviewStatusText(item.reviewSession)}`
+    : `${itemLabel(item)} ${doneVerb(item)}`;
+  return `${base}, due ${formatShortDate(item.due_date)}`;
+}
+
+function reviewStatusText({ noteCount, status }) {
+  const statusText = status === "reviewed" ? "reviewed" : "review pending";
+  return `in · ${noteCount} note${noteCount === 1 ? "" : "s"} · ${statusText}`;
+}
+
 function doneButtonLabel(item) {
   return item.type === "notes" ? "Notes in" : "Delivered";
 }
@@ -91,9 +108,7 @@ function DoneRow({ item }) {
       >
         &#10003;
       </span>
-      <p className="text-sm text-text-secondary">
-        {itemLabel(item)} {doneVerb(item)}
-      </p>
+      <p className="text-sm text-text-secondary">{doneDisplayText(item)}</p>
     </div>
   );
 }
@@ -102,13 +117,15 @@ export default function DashboardUpdates({
   initialLastSevenOpen,
   initialLastSevenDone,
   initialTodayItems,
+  initialTodayDone,
   nextSevenDays,
   meetingsByKey,
   onSetUpCall,
 }) {
   const [lastSevenOpen, setLastSevenOpen] = useState(initialLastSevenOpen);
-  const [lastSevenDone, setLastSevenDone] = useState(initialLastSevenDone);
+  const [lastSevenDone] = useState(initialLastSevenDone);
   const [todayItems, setTodayItems] = useState(initialTodayItems);
+  const [todayDone, setTodayDone] = useState(initialTodayDone);
   const [showDone, setShowDone] = useState(false);
   const [pendingKeys, setPendingKeys] = useState(() => new Set());
   const [copied, setCopied] = useState(false);
@@ -130,11 +147,15 @@ export default function DashboardUpdates({
         }),
       });
       if (res.ok) {
+        // Marking done happens now — in real (non-demo-date) use that's
+        // always today, so the optimistic update goes straight to
+        // todayDone; a demo-date mismatch self-corrects on next load.
         if (group === "lastSeven") {
           setLastSevenOpen((prev) => prev.filter((i) => keyOf(i) !== key));
-          setLastSevenDone((prev) => [...prev, item]);
+          setTodayDone((prev) => [...prev, item]);
         } else {
           setTodayItems((prev) => prev.filter((i) => keyOf(i) !== key));
+          setTodayDone((prev) => [...prev, item]);
         }
       }
     } finally {
@@ -147,14 +168,15 @@ export default function DashboardUpdates({
   }
 
   const data = useMemo(
-    () => ({ lastSevenOpen, lastSevenDone, todayItems, nextSevenDays }),
-    [lastSevenOpen, lastSevenDone, todayItems, nextSevenDays]
+    () => ({ lastSevenOpen, lastSevenDone, todayItems, todayDone, nextSevenDays }),
+    [lastSevenOpen, lastSevenDone, todayItems, todayDone, nextSevenDays]
   );
 
   const hasAny =
     lastSevenOpen.length > 0 ||
     lastSevenDone.length > 0 ||
     todayItems.length > 0 ||
+    todayDone.length > 0 ||
     nextSevenDays.length > 0;
 
   async function handleCopy() {
@@ -221,7 +243,7 @@ export default function DashboardUpdates({
 
           <div className="flex flex-col gap-1.5">
             <p className="text-xs font-semibold uppercase text-text-faint">Today</p>
-            {todayItems.length === 0 ? (
+            {todayItems.length === 0 && todayDone.length === 0 ? (
               <p className="text-sm text-text-secondary">Nothing due today.</p>
             ) : (
               <div className="flex flex-col gap-1.5">
@@ -234,6 +256,9 @@ export default function DashboardUpdates({
                     meeting={meetingsByKey.get(meetingKey({ ...item, type: "notes_review" }))}
                     onSetUpCall={onSetUpCall}
                   />
+                ))}
+                {todayDone.map((item) => (
+                  <DoneRow key={keyOf(item)} item={item} />
                 ))}
               </div>
             )}

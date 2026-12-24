@@ -5,6 +5,7 @@ import {
   getReviewSessionById,
   getNotesForSession,
   findReviewSession,
+  getNotesMilestonesForDepartment,
   getFlagsForSession,
   deleteNonEditedFlagsForSession,
   insertFlag,
@@ -50,12 +51,21 @@ export async function POST(request, { params }) {
       );
     }
 
-    const previousSession = findReviewSession({
-      showCode: session.show_code,
-      episodeCode: session.episode_code,
-      department: session.department,
-      passNumber: session.pass_number - 1,
-    });
+    // The milestone immediately before this one, by position among this
+    // department's current notes milestones (not pass_number arithmetic,
+    // since milestone — not pass_number — is the source of truth).
+    const milestoneOrder = getNotesMilestonesForDepartment(session.department);
+    const milestoneIndex = milestoneOrder.indexOf(session.milestone);
+    const previousMilestone = milestoneIndex > 0 ? milestoneOrder[milestoneIndex - 1] : null;
+
+    const previousSession = previousMilestone
+      ? findReviewSession({
+          showCode: session.show_code,
+          episodeCode: session.episode_code,
+          department: session.department,
+          milestone: previousMilestone,
+        })
+      : null;
 
     const previousNotes = previousSession
       ? getNotesForSession(previousSession.id).filter((note) => note.shot_code !== null)

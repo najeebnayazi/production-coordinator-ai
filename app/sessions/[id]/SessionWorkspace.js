@@ -30,6 +30,8 @@ export default function SessionWorkspace({
   const [responses, setResponses] = useState(initialResponses);
   const [flagsPreparedAt, setFlagsPreparedAt] = useState(session.flags_prepared_at);
   const [notesChangedAt, setNotesChangedAt] = useState(session.notes_changed_at);
+  const [reviewedAt, setReviewedAt] = useState(session.reviewed_at);
+  const [markingReviewed, setMarkingReviewed] = useState(false);
 
   const [panelOpen, setPanelOpen] = useState(false);
   const [includeFlagsInDownload, setIncludeFlagsInDownload] = useState(false);
@@ -143,6 +145,29 @@ export default function SessionWorkspace({
     if (newNotesChangedAt) setNotesChangedAt(newNotesChangedAt);
   }
 
+  async function handleToggleReviewed() {
+    setMarkingReviewed(true);
+
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/reviewed`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewed: !reviewedAt }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error ?? "Couldn't update review status.");
+      }
+
+      setReviewedAt(data.reviewedAt);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setMarkingReviewed(false);
+    }
+  }
+
   const flaggedShotCodes = new Set();
   const noteShotById = new Map(notes.map((note) => [note.id, note.shot_code]));
   for (const flag of flags) {
@@ -171,7 +196,9 @@ export default function SessionWorkspace({
           <h1 className="text-2xl font-semibold text-text-primary">
             {session.show_code} {session.episode_code}
           </h1>
-          <p className="text-sm text-text-secondary">{session.department} review</p>
+          <p className="text-sm text-text-secondary">
+            {session.department} {session.milestone} review
+          </p>
 
           {otherPasses.length > 1 && (
             <div className="inline-flex rounded-lg border border-secondary-border p-0.5">
@@ -185,7 +212,7 @@ export default function SessionWorkspace({
                       : "text-text-secondary hover:text-text-primary"
                   }`}
                 >
-                  Pass {pass.pass_number}
+                  {pass.milestone}
                 </Link>
               ))}
             </div>
@@ -195,6 +222,32 @@ export default function SessionWorkspace({
             {shots.length} shot{shots.length === 1 ? "" : "s"} &middot; {notes.length} note
             {notes.length === 1 ? "" : "s"}
           </p>
+
+          {notes.length > 0 &&
+            (reviewedAt ? (
+              <p className="text-sm">
+                <span className="font-medium text-[#1F5E2A]">
+                  Reviewed on {reviewedAt.slice(0, 10)}
+                </span>{" "}
+                <button
+                  type="button"
+                  onClick={handleToggleReviewed}
+                  disabled={markingReviewed}
+                  className="text-primary hover:underline disabled:opacity-50"
+                >
+                  Undo
+                </button>
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={handleToggleReviewed}
+                disabled={markingReviewed}
+                className="self-start text-sm font-medium text-primary hover:underline disabled:opacity-50"
+              >
+                Mark reviewed
+              </button>
+            ))}
         </div>
 
         <div className="flex flex-col items-end gap-2">

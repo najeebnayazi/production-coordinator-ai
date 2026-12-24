@@ -127,12 +127,12 @@ export async function GET(request, { params }) {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Notes");
 
-    sheet.addRow(["Show", "Episode", "Department", "Pass", "Downloaded"]);
+    sheet.addRow(["Show", "Episode", "Department", "Milestone", "Downloaded"]);
     sheet.addRow([
       session.show_code,
       session.episode_code,
       session.department,
-      session.pass_number,
+      session.milestone,
       new Date().toISOString().slice(0, 10),
     ]);
 
@@ -186,7 +186,8 @@ export async function GET(request, { params }) {
 
     const buffer = await workbook.xlsx.writeBuffer();
 
-    const filename = `${session.show_code}_${session.episode_code}_${session.department}_pass${session.pass_number}_notes.xlsx`;
+    const milestoneSlug = session.milestone.replace(/\s+/g, "");
+    const filename = `${session.show_code}_${session.episode_code}_${session.department}_${milestoneSlug}_notes.xlsx`;
 
     return new Response(buffer, {
       status: 200,

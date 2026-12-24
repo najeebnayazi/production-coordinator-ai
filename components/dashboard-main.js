@@ -12,35 +12,62 @@ function prepItemKey(item) {
   return meetingKey({ ...item, type: "notes_review" });
 }
 
-function PrepRow({ item, meeting, onSetUpCall }) {
+function PrepRow({ item, meeting, onSetUpCall, onMarkReviewed, markingReviewed }) {
   return (
     <li className="flex items-center justify-between gap-3 text-sm text-text-secondary">
       <span>
-        {item.episode} {item.department} {item.milestone} notes due{" "}
-        {formatShortDate(item.due_date)}
+        {item.overdue ? (
+          <>
+            {item.episode} {item.department} {item.milestone}{" "}
+            <span className="font-medium text-amber-600">
+              Review overdue · notes in since {formatShortDate(item.reviewSession.notesInDate)}
+            </span>
+          </>
+        ) : item.due_date ? (
+          <>
+            {item.episode} {item.department} {item.milestone} notes due{" "}
+            {formatShortDate(item.due_date)}
+          </>
+        ) : (
+          <>
+            {item.episode} {item.department} {item.milestone} notes in, review pending
+          </>
+        )}
       </span>
-      {meeting ? (
-        <span className="flex shrink-0 items-center gap-2 text-xs">
-          <span className="text-text-secondary">
-            Call set up · {formatMeetingWhen(meeting.start)}
+      <span className="flex shrink-0 items-center gap-2 text-xs">
+        {item.reviewSession?.status === "pending" && (
+          <button
+            type="button"
+            onClick={() => onMarkReviewed(item)}
+            disabled={markingReviewed}
+            className="font-medium text-primary hover:underline disabled:opacity-50"
+          >
+            Mark reviewed
+          </button>
+        )}
+        {meeting ? (
+          <span className="flex items-center gap-2">
+            <span className="text-text-secondary">
+              Call set up · {formatMeetingWhen(meeting.start)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onSetUpCall(item)}
+              className="font-medium text-primary hover:underline"
+            >
+              Edit
+            </button>
           </span>
+        ) : (
           <button
             type="button"
             onClick={() => onSetUpCall(item)}
             className="font-medium text-primary hover:underline"
           >
-            Edit
+            Set up call
           </button>
-        </span>
-      ) : (
-        <button
-          type="button"
-          onClick={() => onSetUpCall(item)}
-          className="shrink-0 text-xs font-medium text-primary hover:underline"
-        >
-          Set up call
-        </button>
-      )}
+        )}
+      </span>
     </li>
   );
 }
@@ -52,13 +79,16 @@ export default function DashboardMain({
   initialLastSevenOpen,
   initialLastSevenDone,
   initialTodayItems,
+  initialTodayDone,
   nextSevenDays,
-  prepItems,
+  prepItems: initialPrepItems,
   initialMeetings,
   unseenChanges,
 }) {
   const [meetings, setMeetings] = useState(initialMeetings);
   const [activeItem, setActiveItem] = useState(null);
+  const [prepItems, setPrepItems] = useState(initialPrepItems);
+  const [markingReviewedKeys, setMarkingReviewedKeys] = useState(() => new Set());
 
   const meetingsByKey = useMemo(() => {
     const map = new Map();
@@ -76,6 +106,28 @@ export default function DashboardMain({
 
   function openCallDialog(item) {
     setActiveItem(item);
+  }
+
+  async function handleMarkReviewed(item) {
+    const key = prepItemKey(item);
+    setMarkingReviewedKeys((prev) => new Set(prev).add(key));
+
+    try {
+      const res = await fetch(`/api/sessions/${item.reviewSessionId}/reviewed`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewed: true }),
+      });
+      if (res.ok) {
+        setPrepItems((prev) => prev.filter((i) => prepItemKey(i) !== key));
+      }
+    } finally {
+      setMarkingReviewedKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
   }
 
   const activeMeeting = activeItem
@@ -103,6 +155,7 @@ export default function DashboardMain({
             initialLastSevenOpen={initialLastSevenOpen}
             initialLastSevenDone={initialLastSevenDone}
             initialTodayItems={initialTodayItems}
+            initialTodayDone={initialTodayDone}
             nextSevenDays={nextSevenDays}
             meetingsByKey={meetingsByKey}
             onSetUpCall={openCallDialog}
@@ -120,10 +173,17 @@ export default function DashboardMain({
                     item={item}
                     meeting={meetingsByKey.get(prepItemKey(item))}
                     onSetUpCall={openCallDialog}
+                    onMarkReviewed={handleMarkReviewed}
+                    markingReviewed={markingReviewedKeys.has(prepItemKey(item))}
                   />
                 ))}
               </ul>
             )}
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-card-border bg-card-bg p-5">
+            <p className="font-semibold text-text-primary">Follow-ups</p>
+            <p className="text-sm text-text-secondary">No follow-ups from recent reviews.</p>
           </div>
         </div>
 

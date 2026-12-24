@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isVercel, findOrCreateReviewSession } from "@/lib/db";
+import { isVercel, findOrCreateReviewSession, getNotesMilestonesForDepartment } from "@/lib/db";
 
 const ALLOWED_DEPARTMENTS = new Set([
   "Storyboard",
@@ -21,7 +21,7 @@ export async function POST(request) {
     const showCode = body.show_code?.toString().trim();
     const episodeCode = body.episode_code?.toString().trim();
     const department = body.department?.toString().trim();
-    const passNumber = Number(body.pass_number);
+    const milestone = body.milestone?.toString().trim();
 
     if (!showCode || !episodeCode || !department) {
       return NextResponse.json(
@@ -35,9 +35,9 @@ export async function POST(request) {
         { status: 400 }
       );
     }
-    if (!Number.isInteger(passNumber) || passNumber < 1) {
+    if (!milestone || !getNotesMilestonesForDepartment(department).includes(milestone)) {
       return NextResponse.json(
-        { error: "pass_number must be a whole number of 1 or more." },
+        { error: "milestone must be one of this department's current notes deadlines." },
         { status: 400 }
       );
     }
@@ -46,7 +46,7 @@ export async function POST(request) {
       showCode,
       episodeCode,
       department,
-      passNumber,
+      milestone,
     });
 
     return NextResponse.json({ id, created });

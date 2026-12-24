@@ -1,4 +1,5 @@
-import { isVercel } from "@/lib/db";
+import { isVercel, getNotesMilestonesForDepartment } from "@/lib/db";
+import { REVIEW_DEPARTMENTS } from "@/lib/constants";
 import SessionSetupForm from "./SessionSetupForm";
 
 export default function NewSessionPage() {
@@ -13,5 +14,9 @@ export default function NewSessionPage() {
     );
   }
 
-  return <SessionSetupForm />;
+  const milestonesByDepartment = Object.fromEntries(
+    REVIEW_DEPARTMENTS.map((department) => [department, getNotesMilestonesForDepartment(department)])
+  );
+
+  return <SessionSetupForm milestonesByDepartment={milestonesByDepartment} />;
 }

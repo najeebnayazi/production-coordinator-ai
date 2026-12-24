@@ -6,6 +6,7 @@ import {
   getNotesForSession,
   insertNote,
   touchNotesChanged,
+  markScheduleNotesInIfExists,
 } from "@/lib/db";
 import { reconcileShotCode } from "@/lib/notesIntake";
 
@@ -79,6 +80,8 @@ export async function POST(request, { params }) {
     const shots = getShotsForEpisode(session.show_code, session.episode_code);
     const validShotCodes = new Set(shots);
 
+    const hadNotesBefore = getNotesForSession(session.id).length > 0;
+
     for (const item of items) {
       // Re-apply the "not in Flow shot list" safety net at save time too —
       // not just right after the AI replies — since this route is the only
@@ -104,6 +107,18 @@ export async function POST(request, { params }) {
     }
 
     const notesChangedAt = touchNotesChanged(session.id);
+
+    // Automatic "Notes in": the first time notes land on this pass, mark
+    // the matching schedule deadline done (done_at = now). No-op if this
+    // pass already had notes, or no such deadline exists in the schedule.
+    if (!hadNotesBefore) {
+      markScheduleNotesInIfExists({
+        episode: `${session.show_code}_${session.episode_code}`,
+        department: session.department,
+        milestone: session.milestone,
+      });
+    }
+
     const notes = getNotesForSession(session.id);
     return NextResponse.json({ added: items.length, notes, shots, notesChangedAt });
   } catch (error) {
