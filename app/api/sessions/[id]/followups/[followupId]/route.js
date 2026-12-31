@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { isVercel, getReviewSessionById, setFollowupDone } from "@/lib/db";
+import { isVercel, getReviewSessionById, setFollowupDone, setFollowupDismissed } from "@/lib/db";
 
-// Toggles one follow-up's done state, scoped to its session. Undo is
-// just calling this again with done: false.
+// Toggles one follow-up's done or "Not needed" state, scoped to its
+// session. Undo is just calling this again with the same field false.
+// Pass exactly one of done/dismissed per request.
 export async function POST(request, { params }) {
   if (isVercel) {
     return NextResponse.json(
@@ -20,12 +21,23 @@ export async function POST(request, { params }) {
     }
 
     const body = await request.json();
-    if (typeof body.done !== "boolean") {
-      return NextResponse.json({ error: "done (boolean) is required." }, { status: 400 });
+    const hasDone = typeof body.done === "boolean";
+    const hasDismissed = typeof body.dismissed === "boolean";
+
+    if (hasDone === hasDismissed) {
+      return NextResponse.json(
+        { error: "Exactly one of done or dismissed (boolean) is required." },
+        { status: 400 }
+      );
     }
 
-    const doneAt = setFollowupDone(session.id, Number(followupId), body.done);
-    return NextResponse.json({ doneAt });
+    if (hasDone) {
+      const doneAt = setFollowupDone(session.id, Number(followupId), body.done);
+      return NextResponse.json({ doneAt, dismissedAt: null });
+    }
+
+    const dismissedAt = setFollowupDismissed(session.id, Number(followupId), body.dismissed);
+    return NextResponse.json({ doneAt: null, dismissedAt });
   } catch (error) {
     return NextResponse.json(
       { error: error.message ?? "Couldn't update that follow-up." },

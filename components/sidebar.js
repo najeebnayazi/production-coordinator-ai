@@ -59,7 +59,7 @@ function ChevronIcon({ direction }) {
 const NAV_ITEMS = [
   {
     href: "/",
-    label: "Dashboard",
+    label: "Today",
     Icon: DashboardIcon,
     isActive: (path) => path === "/",
     // Both of these read live data on every request, but Next's
@@ -72,13 +72,13 @@ const NAV_ITEMS = [
   },
   {
     href: "/notes",
-    label: "Notes Review",
+    label: "Notes reviews",
     Icon: NotesIcon,
     isActive: (path) => path === "/notes" || path.startsWith("/sessions"),
   },
   {
     href: "/schedule",
-    label: "Master Schedule",
+    label: "Master schedule",
     Icon: ScheduleIcon,
     isActive: (path) => path === "/schedule",
     hardNav: true,
@@ -182,12 +182,12 @@ export default function Sidebar() {
       <nav className="flex flex-1 flex-col gap-1 p-2">
         {NAV_ITEMS.map(({ href, label, Icon, isActive, hardNav }) => {
           const active = isActive(pathname);
-          const className = `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+          const className = `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
             collapsed ? "justify-center" : ""
           } ${
             active
-              ? "bg-primary text-white"
-              : "text-text-secondary hover:bg-page-bg hover:text-text-primary"
+              ? "bg-nav-active font-semibold text-text-primary"
+              : "font-medium text-text-secondary hover:bg-page-bg hover:text-text-primary"
           }`;
           const content = (
             <>
@@ -223,7 +223,7 @@ export default function Sidebar() {
       {!collapsed && (
         <div className="flex flex-col gap-1.5 border-t border-card-border p-2">
           {demoDate && (
-            <span className="inline-flex w-fit items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+            <span className="inline-flex w-fit items-center rounded-full bg-nav-active px-2 py-0.5 text-xs font-medium text-text-primary">
               Demo date: {formatShortDate(demoDate)}
             </span>
           )}

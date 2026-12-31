@@ -7,7 +7,9 @@ import {
   getResponsesForSession,
   getFollowupsForSession,
   getSessionsForEpisodeDepartment,
+  getMeetingsMap,
 } from "@/lib/db";
+import { meetingKey } from "@/lib/notesReviewCall";
 import SessionWorkspace from "./SessionWorkspace";
 
 // This route reads a specific session by id, so it can never be
@@ -49,6 +51,21 @@ export default async function SessionPage({ params }) {
     session.department
   );
 
+  // The notes-review call booked for this exact pass, if any — the
+  // review-progress card's "Reviewed" step shows its time alongside the
+  // response count when one exists.
+  const meeting =
+    getMeetingsMap().find(
+      (row) =>
+        meetingKey(row) ===
+        meetingKey({
+          type: "notes_review",
+          episode: `${session.show_code}_${session.episode_code}`,
+          department: session.department,
+          milestone: session.milestone,
+        })
+    ) ?? null;
+
   return (
     <SessionWorkspace
       session={session}
@@ -58,6 +75,7 @@ export default async function SessionPage({ params }) {
       initialResponses={responses}
       initialFollowups={followups}
       otherPasses={otherPasses}
+      meeting={meeting}
     />
   );
 }

@@ -2,19 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import FlagTag from "@/components/flag-tag";
 import NotesTable from "@/components/notes-table";
 import AddNotesPanel from "@/components/add-notes-panel";
-
-function formatPreparedAt(value) {
-  if (!value) return null;
-
-  const [datePart, timePart] = value.split(" ");
-  const today = new Date().toISOString().slice(0, 10);
-  const time = timePart?.slice(0, 5) ?? "";
-
-  return datePart === today ? `today, ${time}` : `on ${datePart}, ${time}`;
-}
+import ReviewProgress from "@/components/review-progress";
+import RunnerReviewPanel from "@/components/runner-review-panel";
 
 export default function SessionWorkspace({
   session,
@@ -24,6 +15,7 @@ export default function SessionWorkspace({
   initialResponses,
   initialFollowups,
   otherPasses,
+  meeting,
 }) {
   const [shots, setShots] = useState(initialShots);
   const [notes, setNotes] = useState(initialNotes);
@@ -226,14 +218,14 @@ export default function SessionWorkspace({
     }
   }
 
-  async function handleToggleFollowupDone(followup) {
+  async function handleSetFollowupStatus(followup, body) {
     setTogglingFollowupIds((prev) => new Set(prev).add(followup.id));
 
     try {
       const res = await fetch(`/api/sessions/${session.id}/followups/${followup.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ done: !followup.done_at }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
 
@@ -242,7 +234,7 @@ export default function SessionWorkspace({
       }
 
       setFollowups((prev) =>
-        prev.map((f) => (f.id === followup.id ? { ...f, done_at: data.doneAt } : f))
+        prev.map((f) => (f.id === followup.id ? { ...f, done_at: data.doneAt, dismissed_at: data.dismissedAt } : f))
       );
     } catch (err) {
       alert(err.message);
@@ -267,295 +259,114 @@ export default function SessionWorkspace({
     flagTypeCounts.set(flag.flag_type, (flagTypeCounts.get(flag.flag_type) ?? 0) + 1);
   }
 
-  const preparedLabel = formatPreparedAt(flagsPreparedAt);
-  const followupsPreparedLabel = formatPreparedAt(followupsPreparedAt);
-  const isReviewed = responses.length > 0 || Boolean(reviewedAt);
+  const episodeLabel = `${session.show_code}_${session.episode_code}`;
 
   return (
     <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-6 p-8">
       <nav className="text-sm text-text-secondary">
-        <Link href="/notes" className="hover:text-text-primary">
-          Sessions
+        <Link href="/notes" className="hover:text-text-primary hover:underline">
+          Notes reviews
         </Link>{" "}
-        / {session.show_code} {session.episode_code}
+        / {episodeLabel}
       </nav>
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold text-text-primary">
-            {session.show_code} {session.episode_code}
-          </h1>
-          <p className="text-sm text-text-secondary">
-            {session.department} {session.milestone} review
-          </p>
-
-          {otherPasses.length > 1 && (
-            <div className="inline-flex rounded-lg border border-secondary-border p-0.5">
-              {otherPasses.map((pass) => (
-                <Link
-                  key={pass.id}
-                  href={`/sessions/${pass.id}`}
-                  className={`rounded-md px-3 py-1 text-sm font-medium ${
-                    pass.id === session.id
-                      ? "bg-primary text-white"
-                      : "text-text-secondary hover:text-text-primary"
-                  }`}
-                >
-                  {pass.milestone}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          <p className="text-sm text-text-secondary">
-            {shots.length} shot{shots.length === 1 ? "" : "s"} &middot; {notes.length} note
-            {notes.length === 1 ? "" : "s"}
-          </p>
-
-          {notes.length > 0 &&
-            (reviewedAt ? (
-              <p className="text-sm">
-                <span className="font-medium text-[#1F5E2A]">
-                  Reviewed on {reviewedAt.slice(0, 10)}
-                </span>{" "}
-                <button
-                  type="button"
-                  onClick={handleToggleReviewed}
-                  disabled={markingReviewed}
-                  className="text-primary hover:underline disabled:opacity-50"
-                >
-                  Undo
-                </button>
-              </p>
-            ) : (
-              <button
-                type="button"
-                onClick={handleToggleReviewed}
-                disabled={markingReviewed}
-                className="self-start text-sm font-medium text-primary hover:underline disabled:opacity-50"
-              >
-                Mark reviewed
-              </button>
-            ))}
-
-          {isReviewed &&
-            (flowAddedAt ? (
-              <p className="text-sm">
-                <span className="font-medium text-[#1F5E2A]">
-                  Added to Flow on {flowAddedAt.slice(0, 10)}
-                </span>{" "}
-                <button
-                  type="button"
-                  onClick={handleToggleFlowAdded}
-                  disabled={markingFlowAdded}
-                  className="text-primary hover:underline disabled:opacity-50"
-                >
-                  Undo
-                </button>
-              </p>
-            ) : (
-              <button
-                type="button"
-                onClick={handleToggleFlowAdded}
-                disabled={markingFlowAdded}
-                className="self-start text-sm font-medium text-primary hover:underline disabled:opacity-50"
-              >
-                Add notes to Flow
-              </button>
-            ))}
-        </div>
-
-        <div className="flex flex-col items-end gap-2">
-          <p className="text-sm text-text-secondary">
-            {preparedLabel ? `Flags prepared ${preparedLabel}` : "Flags not prepared yet"}
-            {" · "}
-            {followupsPreparedLabel ? `Follow-ups prepared ${followupsPreparedLabel}` : "Follow-ups not prepared yet"}
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrepareFlags}
-              disabled={preparing}
-              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary disabled:opacity-50"
-            >
-              {preparing
-                ? "Preparing..."
-                : flagsPreparedAt
-                ? "Refresh AI flags"
-                : "Prepare flags"}
-            </button>
-            <button
-              type="button"
-              onClick={handlePrepareFollowups}
-              disabled={preparingFollowups}
-              className="flex h-10 items-center justify-center rounded-lg border border-secondary-border bg-card-bg px-4 text-sm font-medium text-text-primary disabled:opacity-50"
-            >
-              {preparingFollowups
-                ? "Preparing..."
-                : followupsPreparedAt
-                ? "Refresh follow-ups"
-                : "Prepare follow-ups"}
-            </button>
-            <div className="flex items-center gap-2 rounded-lg border border-secondary-border bg-card-bg pl-1">
-              <a
-                href={`/api/sessions/${session.id}/notes/export${
-                  includeFlagsInDownload ? "?flags=1" : ""
-                }`}
-                download
-                className="flex h-10 items-center justify-center px-3 text-sm font-medium text-text-primary"
-              >
-                Download sheet
-              </a>
-              <label className="flex items-center gap-1.5 border-l border-secondary-border px-3 text-xs text-text-secondary">
-                <input
-                  type="checkbox"
-                  checked={includeFlagsInDownload}
-                  onChange={(event) => setIncludeFlagsInDownload(event.target.checked)}
-                  className="h-3.5 w-3.5"
-                />
-                Include AI flags
-              </label>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPanelOpen(true)}
-              className="flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-white"
-            >
-              + Add notes
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {prepareError && <p className="text-sm text-red-600">{prepareError}</p>}
-      {prepareProblems.length > 0 && (
-        <div className="rounded-lg border border-card-border bg-card-bg p-3 text-sm">
-          <p className="font-medium text-text-primary">
-            {prepareProblems.length} issue{prepareProblems.length === 1 ? "" : "s"} with the
-            AI&apos;s reply:
-          </p>
-          <ul className="list-inside list-disc text-text-secondary">
-            {prepareProblems.map((problem, i) => (
-              <li key={i}>{problem}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {followupsError && <p className="text-sm text-red-600">{followupsError}</p>}
-      {followupsProblems.length > 0 && (
-        <div className="rounded-lg border border-card-border bg-card-bg p-3 text-sm">
-          <p className="font-medium text-text-primary">
-            {followupsProblems.length} issue{followupsProblems.length === 1 ? "" : "s"} with the
-            AI&apos;s reply:
-          </p>
-          <ul className="list-inside list-disc text-text-secondary">
-            {followupsProblems.map((problem, i) => (
-              <li key={i}>{problem}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="flex flex-col gap-3 rounded-xl border border-card-border bg-card-bg p-5">
-        <p className="text-sm text-text-primary">
-          {flags.length} AI flag{flags.length === 1 ? "" : "s"} on {flaggedShotCodes.size} shot
-          {flaggedShotCodes.size === 1 ? "" : "s"} to refer to during the review.
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-semibold text-text-primary">
+          {episodeLabel} &middot; {session.department} {session.milestone}
+        </h1>
+        <p className="text-sm text-text-faint">
+          {episodeLabel} &middot; {shots.length} shot{shots.length === 1 ? "" : "s"} &middot; {notes.length} note
+          {notes.length === 1 ? "" : "s"}
         </p>
-        {flagTypeCounts.size > 0 && (
-          <div className="flex flex-wrap items-center gap-3">
-            {[...flagTypeCounts.entries()].map(([flagType, count]) => (
-              <div key={flagType} className="flex items-center gap-1.5">
-                <FlagTag flagType={flagType} confidence="high" />
-                <span className="text-sm text-text-secondary">{count}</span>
-              </div>
+
+        {otherPasses.length > 1 && (
+          <div className="inline-flex w-fit rounded-lg border border-secondary-border p-0.5">
+            {otherPasses.map((pass) => (
+              <Link
+                key={pass.id}
+                href={`/sessions/${pass.id}`}
+                className={`rounded-md px-3 py-1 text-sm font-medium ${
+                  pass.id === session.id
+                    ? "bg-text-primary text-white"
+                    : "text-text-secondary hover:text-text-primary"
+                }`}
+              >
+                {pass.milestone}
+              </Link>
             ))}
-            <div className="flex items-center gap-1.5">
-              <span
-                className="inline-block h-4 w-8 rounded-full"
-                style={{ border: "1px dashed #5F5E5A" }}
-              />
-              <span className="text-xs text-text-secondary">Dashed = check</span>
-            </div>
           </div>
         )}
       </div>
 
-      {notesChangedAt && flagsPreparedAt && notesChangedAt > flagsPreparedAt && (
-        <p className="-mt-3 text-sm text-text-secondary">
-          Notes have changed since flags were prepared.{" "}
+      <div className="flex flex-wrap items-start justify-end gap-4">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 rounded-lg border border-secondary-border bg-card-bg pl-1">
+            <a
+              href={`/api/sessions/${session.id}/notes/export${
+                includeFlagsInDownload ? "?flags=1" : ""
+              }`}
+              download
+              className="flex h-10 items-center justify-center px-3 text-sm font-medium text-text-primary"
+            >
+              Download sheet
+            </a>
+            <label className="flex items-center gap-1.5 border-l border-secondary-border px-3 text-xs text-text-secondary">
+              <input
+                type="checkbox"
+                checked={includeFlagsInDownload}
+                onChange={(event) => setIncludeFlagsInDownload(event.target.checked)}
+                className="h-3.5 w-3.5"
+              />
+              Include Runner&apos;s flags
+            </label>
+          </div>
           <button
             type="button"
-            onClick={handlePrepareFlags}
-            className="text-primary hover:underline"
+            onClick={() => setPanelOpen(true)}
+            className="flex h-10 items-center justify-center rounded-lg bg-text-primary px-4 text-sm font-medium text-white"
           >
-            Refresh AI flags
+            + Add notes
           </button>
-        </p>
-      )}
-
-      {followupsPreparedAt && (
-        <div className="flex flex-col gap-2 rounded-xl border border-card-border bg-card-bg p-5">
-          <p className="text-sm text-text-primary">
-            {followups.length === 0
-              ? "No follow-ups."
-              : `${followups.length} follow-up${followups.length === 1 ? "" : "s"}.`}
-          </p>
-          {followups.length > 0 && (
-            <ul className="flex flex-col gap-2">
-              {followups.map((followup) => (
-                <li
-                  key={followup.id}
-                  className="flex items-start justify-between gap-3 border-t border-card-border pt-2 first:border-t-0 first:pt-0"
-                >
-                  <div className="flex flex-col gap-0.5">
-                    <p className="text-sm text-text-primary">
-                      <span className="font-medium">{followup.owner}</span> &middot;{" "}
-                      {followup.action} &middot; {followup.shots.join(", ")}
-                    </p>
-                    <p className="text-xs text-text-secondary">&ldquo;{followup.reason}&rdquo;</p>
-                  </div>
-                  {followup.done_at ? (
-                    <span className="flex shrink-0 items-center gap-2 text-xs">
-                      <span className="font-medium text-[#1F5E2A]">Done</span>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleFollowupDone(followup)}
-                        disabled={togglingFollowupIds.has(followup.id)}
-                        className="text-primary hover:underline disabled:opacity-50"
-                      >
-                        Undo
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFollowupDone(followup)}
-                      disabled={togglingFollowupIds.has(followup.id)}
-                      className="shrink-0 text-xs font-medium text-primary hover:underline disabled:opacity-50"
-                    >
-                      Done
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
-      )}
+      </div>
 
-      {responsesChangedAt && followupsPreparedAt && responsesChangedAt > followupsPreparedAt && (
-        <p className="-mt-3 text-sm text-text-secondary">
-          Responses have changed since follow-ups were prepared.{" "}
-          <button
-            type="button"
-            onClick={handlePrepareFollowups}
-            className="text-primary hover:underline"
-          >
-            Refresh follow-ups
-          </button>
-        </p>
-      )}
+      <ReviewProgress
+        notes={notes}
+        responses={responses}
+        reviewedAt={reviewedAt}
+        flowAddedAt={flowAddedAt}
+        meeting={meeting}
+        onMarkReviewed={handleToggleReviewed}
+        onUndoReviewed={handleToggleReviewed}
+        markingReviewed={markingReviewed}
+        onMarkFlowAdded={handleToggleFlowAdded}
+        onUndoFlowAdded={handleToggleFlowAdded}
+        markingFlowAdded={markingFlowAdded}
+      />
+
+      <RunnerReviewPanel
+        flags={flags}
+        flaggedShotCount={flaggedShotCodes.size}
+        flagTypeCounts={flagTypeCounts}
+        notesChangedAt={notesChangedAt}
+        flagsPreparedAt={flagsPreparedAt}
+        preparing={preparing}
+        prepareError={prepareError}
+        prepareProblems={prepareProblems}
+        onPrepareFlags={handlePrepareFlags}
+        responses={responses}
+        followups={followups}
+        followupsPreparedAt={followupsPreparedAt}
+        responsesChangedAt={responsesChangedAt}
+        preparingFollowups={preparingFollowups}
+        followupsError={followupsError}
+        followupsProblems={followupsProblems}
+        togglingFollowupIds={togglingFollowupIds}
+        onPrepareFollowups={handlePrepareFollowups}
+        onFollowupDone={(f) => handleSetFollowupStatus(f, { done: true })}
+        onFollowupNotNeeded={(f) => handleSetFollowupStatus(f, { dismissed: true })}
+        onFollowupUndo={(f) => handleSetFollowupStatus(f, f.done_at ? { done: false } : { dismissed: false })}
+      />
 
       <NotesTable
         shots={shots}

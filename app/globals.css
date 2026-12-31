@@ -1,14 +1,44 @@
 @import "tailwindcss";
 
 :root {
-  --color-page-bg: #f6f6f3;
+  --color-page-bg: #f6f5f2;
   --color-card-bg: #ffffff;
-  --color-card-border: #e4e3de;
-  --color-text-primary: #1c1c1a;
-  --color-text-secondary: #5f5e5a;
-  --color-text-faint: #8a8984;
-  --color-primary: #2b4fd8;
+  --color-card-border: #e6e3dd;
+  --color-text-primary: #1c1b19;
+  /* Spec names one "muted" tone — secondary and faint both resolve to it,
+     rather than touching every text-secondary/text-faint call site. */
+  --color-text-secondary: #6b6760;
+  --color-text-faint: #6b6760;
+  /* Violet is reserved for Runner (see --color-runner-accent below) —
+     the app's one general-purpose accent is neutral charcoal, same as
+     text-primary. */
+  --color-primary: #1c1b19;
   --color-secondary-border: #d3d2cc;
+  /* Sidebar's active nav item — neutral, not a filled accent. */
+  --color-nav-active: #eeece7;
+
+  /* Status pairs (Sprint 3, Story 6) */
+  --color-status-late-text: #b42318;
+  --color-status-late-bg: #fef0ee;
+  --color-status-due-text: #8a4b00;
+  --color-status-due-bg: #fff4e0;
+  --color-status-done-text: #1e7b45;
+  --color-status-done-bg: #eaf6ee;
+
+  /* Runner style — AI features only. Runner is the only place violet
+     appears in the app; --color-runner-accent is that violet — never
+     reuse --color-primary for a Runner element, since that token is now
+     neutral. */
+  --color-runner-bg: #f3f0ff;
+  --color-runner-border: #c9bfff;
+  --color-runner-card-border: #e4deff;
+  --color-runner-text: #4f4a7a;
+  --color-runner-accent: #4338ca;
+  /* The session page's "Runner's flags" notes-table column tint — its
+     own, lighter pair, independent of the panel's own (stronger)
+     --color-runner-bg above. */
+  --color-runner-flags-header: #f7f5ff;
+  --color-runner-flags-cell: #fbfaff;
 }
 
 @theme inline {
@@ -20,10 +50,34 @@
   --color-text-faint: var(--color-text-faint);
   --color-primary: var(--color-primary);
   --color-secondary-border: var(--color-secondary-border);
+  --color-nav-active: var(--color-nav-active);
+  --color-status-late-text: var(--color-status-late-text);
+  --color-status-late-bg: var(--color-status-late-bg);
+  --color-status-due-text: var(--color-status-due-text);
+  --color-status-due-bg: var(--color-status-due-bg);
+  --color-status-done-text: var(--color-status-done-text);
+  --color-status-done-bg: var(--color-status-done-bg);
+  --color-runner-bg: var(--color-runner-bg);
+  --color-runner-border: var(--color-runner-border);
+  --color-runner-card-border: var(--color-runner-card-border);
+  --color-runner-text: var(--color-runner-text);
+  --color-runner-accent: var(--color-runner-accent);
+  --color-runner-flags-header: var(--color-runner-flags-header);
+  --color-runner-flags-cell: var(--color-runner-flags-cell);
   --font-sans: var(--font-inter);
+  /* Shared card radius (Sprint 3, Story 6) — overrides rounded-xl's
+     default 12px everywhere, so every existing card picks it up too. */
+  --radius-xl: 0.875rem;
 }
 
 body {
   background: var(--color-page-bg);
   color: var(--color-text-primary);
+}
+
+/* Violet is Runner-only, so keyboard focus can't borrow it either —
+   every focusable element gets the same clearly visible neutral ring. */
+:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
 }

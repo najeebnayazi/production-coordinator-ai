@@ -367,7 +367,7 @@ export default function NotesTable({
             <th className="w-[9%] px-4 py-3 font-medium">Shot</th>
             <th className="w-[25%] px-4 py-3 font-medium">Director</th>
             <th className="w-[25%] px-4 py-3 font-medium">Client</th>
-            <th className="w-[23%] px-4 py-3 font-medium">AI flags</th>
+            <th className="w-[23%] bg-runner-flags-header px-4 py-3 font-medium">Runner&apos;s flags</th>
             <th className="w-[18%] px-4 py-3 font-medium">Response</th>
           </tr>
         </thead>
@@ -415,7 +415,7 @@ export default function NotesTable({
                         deletingId={deletingId}
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="bg-runner-flags-cell px-4 py-3">
                       <FlagsCell entries={flagEntries} />
                     </td>
                   </>
